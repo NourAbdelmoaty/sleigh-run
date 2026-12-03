@@ -55,31 +55,71 @@
   var rest = false;
   // Set in config.js (e.g. a Google Apps Script web-app URL); falls back to an api/scores endpoint on the same site.
   function scoresUrl() { return (typeof window.SLEIGH_SCORES_URL === 'string' && window.SLEIGH_SCORES_URL.trim()) || 'api/scores'; }
-  function pid() {
-    try {
-      var k = KEY + '-pid', v = localStorage.getItem(k);
-      if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); localStorage.setItem(k, v); }
-      return v;
-    } catch (e) { return null; }
+  // On the self-hosted leaderboard a player IS their name: the same name on any device or browser
+  // picks up the same progress. "Nour A" and "nour a" are the same player.
+  function nameId(n) {
+    n = String(n || '').trim().toLowerCase();
+    var s = n.normalize ? n.normalize('NFKD').replace(/[\u0300-\u036f]/g, '') : n;
+    s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    if (s) return s;
+    if (!n) return null;
+    // names with no Latin letters (e.g. Arabic): use the hex of the UTF-8 bytes
+    return 'u' + Array.from(new TextEncoder().encode(n)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('').slice(0, 78);
+  }
+  function parseProgress(p) {
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } }
+    return p && typeof p === 'object' ? { best: p.best || {}, st: p.st || {} } : null;
+  }
+  function myRow() { if (!rows || !uid) return null; for (var i = 0; i < rows.length; i++) if (rows[i].id === uid) return rows[i]; return null; }
+  // Take the best of this device and the saved record, level by level.
+  function mergeRemote() {
+    var r = myRow(), changed = false;
+    if (!r || !r.progress) return false;
+    for (var i = 1; i <= LV.length; i++) {
+      var k = 'l' + i, b = +r.progress.best[k] || 0, s = Math.min(3, +r.progress.st[k] || 0);
+      if (b > (me.best[k] || 0)) { me.best[k] = b; changed = true; }
+      if (s > (me.st[k] || 0)) { me.st[k] = s; changed = true; }
+    }
+    if (changed) { saveLocal(); if ($('menu').classList.contains('on')) renderMenu(); }
+    return changed;
+  }
+  function localAhead() {
+    var r = myRow();
+    if (!r || !r.progress) return totals(me).done > 0 || (!r && !!me.name);
+    for (var i = 1; i <= LV.length; i++) {
+      var k = 'l' + i;
+      if ((me.best[k] || 0) > (+r.progress.best[k] || 0) || (me.st[k] || 0) > (+r.progress.st[k] || 0)) return true;
+    }
+    return false;
   }
   function restLoad() {
     return fetch(scoresUrl(), { cache: 'no-store', redirect: 'follow' }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (list) {
-      rows = (Array.isArray(list) ? list : []).map(function (x) { return { id: String(x.id || ''), name: String(x.name || 'Mystery Elf').slice(0, 20), total: +x.total || 0, stars: +x.stars || 0, done: +x.done || 0 }; });
-      boardState = 'live'; renderBoard();
+      rows = (Array.isArray(list) ? list : []).map(function (x) { return { id: String(x.id || ''), name: String(x.name || 'Mystery Elf').slice(0, 20), total: +x.total || 0, stars: +x.stars || 0, done: +x.done || 0, progress: parseProgress(x.progress) }; });
+      boardState = 'live'; mergeRemote(); renderBoard();
+    });
+  }
+  // Load the saved record for the current name, then save only if this device has something newer.
+  function syncMe() {
+    if (!rest) return;
+    uid = nameId(me.name);
+    restLoad().catch(function () {}).then(function () {
+      var r = myRow(); if (r && r.name && r.name !== me.name) { me.name = r.name; saveLocal(); renderMenu(); } // keep the saved spelling
+      if (me.name && localAhead()) pushScore();
     });
   }
   function initRest() {
-    uid = pid(); if (!uid) return;
+    uid = nameId(me.name);
     boardState = 'loading'; renderBoard();
     restLoad().then(function () {
       rest = true; cloudWrite = true;
-      if (me.name && totals(me).done) pushScore();
-      setInterval(function () { if (!document.hidden) restLoad().catch(function () {}); }, 20000);
+      if (me.name && localAhead()) pushScore();
+      setInterval(function () { if (!document.hidden && !saving) restLoad().catch(function () {}); }, 20000);
     }).catch(function () { boardState = 'local'; rows = null; renderBoard(); });
   }
 
   function pushScore() {
     if (rest) {
+      uid = nameId(me.name);
       if (!me.name || !uid) return;
       if (saving) { dirty = true; return; }
       saving = true; dirty = false;
@@ -87,7 +127,7 @@
       var save = (typeof window.SLEIGH_SAVE_URL === 'string' && window.SLEIGH_SAVE_URL.trim()) || '';
       var req = save
         // Microsoft / Power Automate: save is a plain GET with the score in the query string (no CORS preflight).
-        ? fetch(save + (save.indexOf('?') < 0 ? '?' : '&') + ['id=' + uid, 'name=' + encodeURIComponent(me.name), 'total=' + t0.total, 'stars=' + t0.stars, 'done=' + t0.done].join('&'), { cache: 'no-store' })
+        ? fetch(save + (save.indexOf('?') < 0 ? '?' : '&') + ['id=' + encodeURIComponent(uid), 'name=' + encodeURIComponent(me.name), 'total=' + t0.total, 'stars=' + t0.stars, 'done=' + t0.done, 'progress=' + encodeURIComponent(JSON.stringify({ best: me.best, st: me.st }))].join('&'), { cache: 'no-store' })
         : fetch(scoresUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ id: uid, name: me.name, total: t0.total, stars: t0.stars, done: t0.done, best: me.best, st: me.st }) });
       req
         .then(function () { return restLoad(); }).catch(function () {})
@@ -104,7 +144,7 @@
   }
 
   /* ---------- screens ---------- */
-  function show(id) { ['login', 'menu', 'play'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); if (id === 'menu') renderMenu(); if (id === 'play') resize(); }
+  function show(id) { ['login', 'menu', 'play'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); if (id === 'menu') renderMenu(); resize(); }
   function stars(n) { var s = ''; for (var i = 0; i < 3; i++) s += i < n ? '★' : '<i>★</i>'; return s; }
   function unlocked(i) { return i === 0 || (me.best['l' + i] > 0); }
   function renderMenu() {
@@ -179,12 +219,32 @@
   var flakes = []; for (var f = 0; f < 70; f++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 0.6 + Math.random() * 1.8, s: 12 + Math.random() * 30, p: Math.random() * 6 });
   var sparks = [];
 
+  var rotated = false;
+  function isPhone() { return Math.min(window.innerWidth, window.innerHeight) <= 560 && (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window); }
+  function layout() {
+    var play = $('play'), cell = $('stagecell'), stage = cell.firstElementChild;
+    var on = play.classList.contains('on') && isPhone();
+    document.body.classList.toggle('mplay', on);
+    rotated = on && window.innerHeight > window.innerWidth;
+    if (on) {
+      var vw = window.innerWidth, vh = window.innerHeight, w = rotated ? vh : vw, h = rotated ? vw : vh;
+      play.style.width = w + 'px'; play.style.height = h + 'px';
+      play.style.transform = rotated ? 'translateX(' + vw + 'px) rotate(90deg)' : '';
+      var cw = cell.clientWidth, ch = cell.clientHeight, sw = Math.min(cw, ch * W / H);
+      stage.style.width = Math.floor(sw) + 'px'; stage.style.height = Math.floor(sw * H / W) + 'px';
+    } else {
+      play.style.width = play.style.height = play.style.transform = '';
+      stage.style.width = stage.style.height = '';
+    }
+  }
   function resize() {
-    var r = cv.getBoundingClientRect(); if (!r.width) return;
+    layout();
+    var w = cv.offsetWidth; if (!w) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.width * dpr * H / W); scale = cv.width / W;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr * H / W); scale = cv.width / W;
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
 
   function inkUsed() { return C.strokesLength(strokes) + (cur ? C.strokesLength([cur]) : 0); }
   function hud() {
@@ -251,7 +311,12 @@
   function startLevelKeep() { mode = 'draw'; sim = null; $('over').classList.remove('on'); $('tip').style.opacity = 1; hud(); }
 
   /* ---------- drawing input ---------- */
-  function pt(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }
+  function pt(e) {
+    var r = cv.getBoundingClientRect();
+    // When the play screen is turned sideways, the canvas's x runs down the screen and its y runs right-to-left.
+    if (rotated) return [(e.clientY - r.top) / r.height * W, (r.right - e.clientX) / r.width * H];
+    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+  }
   function endStroke() { if (cur && cur.length > 1 && C.strokesLength([cur]) > 8) strokes.push(C.smooth(C.anchor(L, cur))); cur = null; hud(); }
   cv.addEventListener('pointerdown', function (e) {
     if (mode !== 'draw') return; e.preventDefault();
@@ -418,7 +483,10 @@
     e.preventDefault();
     var n = $('name').value.replace(/\s+/g, ' ').trim().slice(0, 20);
     if (!n) { $('name').focus(); return; }
-    me.name = n; saveLocal(); pushScore(); show('menu'); tab(false);
+    var switching = me.name && (rest ? nameId(n) !== nameId(me.name) : n.toLowerCase() !== me.name.toLowerCase());
+    if (switching) { me.best = {}; me.st = {}; }
+    me.name = n; saveLocal(); show('menu'); tab(false);
+    if (rest) syncMe(); else pushScore();
   });
   document.addEventListener('keydown', function (e) {
     if (!$('play').classList.contains('on') || e.target.tagName === 'INPUT') return;
