@@ -95,9 +95,20 @@
     }
     return false;
   }
+  function asList(x) {
+    for (var i = 0; i < 3 && x && !Array.isArray(x); i++) {
+      if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return []; } }
+      else x = x.value || x.body || x.items || x.rows || null;
+    }
+    return Array.isArray(x) ? x : [];
+  }
   function restLoad() {
     return fetch(scoresUrl(), { cache: 'no-store', redirect: 'follow' }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (list) {
-      rows = (Array.isArray(list) ? list : []).map(function (x) { return { id: String(x.id || ''), name: String(x.name || 'Mystery Elf').slice(0, 20), total: +x.total || 0, stars: +x.stars || 0, done: +x.done || 0, progress: parseProgress(x.progress) }; });
+      rows = asList(list).map(function (x) {
+        function f(a, b) { return x[a] != null && x[a] !== '' ? x[a] : x[b]; }
+        return { id: String(f('id', 'Title') || '').trim().toLowerCase(), name: String(f('name', 'PlayerName') || 'Mystery Elf').slice(0, 20),
+          total: +f('total', 'Total') || 0, stars: +f('stars', 'Stars') || 0, done: +f('done', 'Done') || 0, progress: parseProgress(f('progress', 'Progress')) };
+      }).filter(function (r) { return r.id; });
       boardState = 'live'; mergeRemote(); renderBoard();
     });
   }
@@ -112,12 +123,15 @@
   }
   function initRest() {
     uid = nameId(me.name);
+    rest = true; cloudWrite = true;
     boardState = 'loading'; renderBoard();
     restLoad().then(function () {
-      rest = true; cloudWrite = true;
+      uid = nameId(me.name);
+      var r = myRow(); if (r && r.name && r.name !== me.name) { me.name = r.name; saveLocal(); }
+      mergeRemote(); renderMenu();
       if (me.name && localAhead()) pushScore();
       setInterval(function () { if (!document.hidden && !saving) restLoad().catch(function () {}); }, 20000);
-    }).catch(function () { boardState = 'local'; rows = null; renderBoard(); });
+    }).catch(function () { rest = false; cloudWrite = false; boardState = 'local'; rows = null; renderBoard(); });
   }
 
   function pushScore() {
