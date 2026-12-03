@@ -73,11 +73,25 @@
     }
     return p && typeof p === 'object' ? { best: p.best || {}, st: p.st || {} } : null;
   }
-  function myRow() { if (!rows || !uid) return null; for (var i = 0; i < rows.length; i++) if (rows[i].id === uid) return rows[i]; return null; }
+  function isMine(r) { return !!uid && (r.id === uid || nameId(r.name) === uid); }
+  function myRow() {
+    if (!rows || !uid) return null;
+    var best = null;
+    rows.forEach(function (r) { if (isMine(r) && (!best || r.total > best.total || (r.total === best.total && r.progress && !best.progress))) best = r; });
+    return best;
+  }
   // Take the best of this device and the saved record, level by level.
   function mergeRemote() {
     var r = myRow(), changed = false;
-    if (!r || !r.progress) return false;
+    if (!r) return false;
+    var p = r.progress, has = p && Object.keys(p.best).length;
+    if (!has && r.done > 0 && r.total > 0) {
+      var n = Math.min(LV.length, r.done), per = Math.round(r.total / n), sp = Math.min(3, Math.max(1, Math.round(r.stars / n)));
+      p = { best: {}, st: {} };
+      for (var j = 1; j <= n; j++) { p.best['l' + j] = per; p.st['l' + j] = sp; }
+    }
+    if (!p) return false;
+    r = { progress: p };
     for (var i = 1; i <= LV.length; i++) {
       var k = 'l' + i, b = +r.progress.best[k] || 0, s = Math.min(3, +r.progress.st[k] || 0);
       if (b > (me.best[k] || 0)) { me.best[k] = b; changed = true; }
@@ -88,12 +102,19 @@
   }
   function localAhead() {
     var r = myRow();
-    if (!r || !r.progress) return totals(me).done > 0 || (!r && !!me.name);
+    if (!r) return !!me.name;
+    if (!r.progress || !Object.keys(r.progress.best).length || r.id !== uid) return totals(me).done > 0 || r.id !== uid;
     for (var i = 1; i <= LV.length; i++) {
       var k = 'l' + i;
       if ((me.best[k] || 0) > (+r.progress.best[k] || 0) || (me.st[k] || 0) > (+r.progress.st[k] || 0)) return true;
     }
     return false;
+  }
+  var lastRaw = '';
+  function showDebug() {
+    if (location.hash !== '#debug') return;
+    var d = $('dbg'); if (!d) { d = document.createElement('pre'); d.id = 'dbg'; d.style.cssText = 'white-space:pre-wrap;word-break:break-all;font-size:11px;background:#000a;padding:8px;border-radius:8px;max-height:40vh;overflow:auto'; $('board').appendChild(d); }
+    d.textContent = 'Scores URL set: ' + !!(window.SLEIGH_SCORES_URL || '').trim() + ' | Save URL set: ' + !!(window.SLEIGH_SAVE_URL || '').trim() + ' | my id: ' + uid + ' | matched row: ' + JSON.stringify(myRow()) + '\n\n' + lastRaw.slice(0, 3000);
   }
   function asList(x) {
     for (var i = 0; i < 3 && x && !Array.isArray(x); i++) {
@@ -103,13 +124,15 @@
     return Array.isArray(x) ? x : [];
   }
   function restLoad() {
-    return fetch(scoresUrl(), { cache: 'no-store', redirect: 'follow' }).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (list) {
+    return fetch(scoresUrl(), { cache: 'no-store', redirect: 'follow' }).then(function (r) {
+      return r.text().then(function (t) { lastRaw = 'HTTP ' + r.status + '\n' + t; showDebug(); if (!r.ok) throw r; return JSON.parse(t); });
+    }, function (e) { lastRaw = 'Request failed: ' + e; showDebug(); throw e; }).then(function (list) {
       rows = asList(list).map(function (x) {
         function f(a, b) { return x[a] != null && x[a] !== '' ? x[a] : x[b]; }
         return { id: String(f('id', 'Title') || '').trim().toLowerCase(), name: String(f('name', 'PlayerName') || 'Mystery Elf').slice(0, 20),
           total: +f('total', 'Total') || 0, stars: +f('stars', 'Stars') || 0, done: +f('done', 'Done') || 0, progress: parseProgress(f('progress', 'Progress')) };
       }).filter(function (r) { return r.id; });
-      boardState = 'live'; mergeRemote(); renderBoard();
+      boardState = 'live'; mergeRemote(); renderBoard(); showDebug();
     });
   }
   // Load the saved record for the current name, then save only if this device has something newer.
@@ -188,7 +211,11 @@
     var tb = $('rows'); if (!tb) return; tb.textContent = '';
     var t = totals(me), list;
     if (boardState === 'live' && rows) {
-      list = rows.filter(function (r) { return r.id !== uid; });
+      // one row per player name (older saves can leave a duplicate under a random id)
+      var seen = {};
+      list = rows.filter(function (r) { return !isMine(r); }).sort(function (a, b) { return b.total - a.total; }).filter(function (r) {
+        var k = rest ? nameId(r.name) : r.id; if (seen[k]) return false; seen[k] = 1; return true;
+      });
       if (me.name && (t.done || uid)) list.push({ id: uid || 'me', name: me.name, total: t.total, stars: t.stars, me: true });
     } else list = me.name ? [{ id: 'me', name: me.name, total: t.total, stars: t.stars, me: true }] : [];
     list.sort(function (a, b) { return b.total - a.total || b.stars - a.stars; });
