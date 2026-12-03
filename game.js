@@ -84,7 +84,12 @@
       if (saving) { dirty = true; return; }
       saving = true; dirty = false;
       var t0 = totals(me);
-      fetch(scoresUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ id: uid, name: me.name, total: t0.total, stars: t0.stars, done: t0.done, best: me.best, st: me.st }) })
+      var save = (typeof window.SLEIGH_SAVE_URL === 'string' && window.SLEIGH_SAVE_URL.trim()) || '';
+      var req = save
+        // Microsoft / Power Automate: save is a plain GET with the score in the query string (no CORS preflight).
+        ? fetch(save + (save.indexOf('?') < 0 ? '?' : '&') + ['id=' + uid, 'name=' + encodeURIComponent(me.name), 'total=' + t0.total, 'stars=' + t0.stars, 'done=' + t0.done].join('&'), { cache: 'no-store' })
+        : fetch(scoresUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ id: uid, name: me.name, total: t0.total, stars: t0.stars, done: t0.done, best: me.best, st: me.st }) });
+      req
         .then(function () { return restLoad(); }).catch(function () {})
         .then(function () { saving = false; if (dirty) pushScore(); });
       return;
