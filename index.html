@@ -90,7 +90,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 .panel .btns button.primary{background:var(--red);color:#fff}
 @media (orientation:landscape) and (max-height:520px){header,#play .note{display:none}main{padding:6px}.hud{margin-bottom:4px}.hud h2{font-size:18px}.hud button{padding:5px 10px}.inkwrap{height:8px;margin-bottom:4px}.ctrl{margin-top:6px}.ctrl button{padding:7px}.stage{max-width:calc((100dvh - 112px)*1.7778)}}
 /* phone play screen: full-screen landscape, controls down the right-hand side */
-body.mplay{overflow:hidden;position:fixed;inset:0}
+html.mplay,body.mplay{overflow:hidden;overscroll-behavior:none}
+body.mplay{position:fixed;inset:0;width:100%;height:100%}
+body.mplay #play{overflow:hidden}
 body.mplay header,body.mplay #play .note{display:none}
 body.mplay main{padding:0}
 body.mplay #play{position:fixed;top:0;left:0;z-index:5;transform-origin:0 0;display:grid;grid-template-columns:minmax(0,1fr) 92px;grid-template-rows:auto auto minmax(0,1fr);gap:5px 8px;padding:6px 10px;background:radial-gradient(120% 80% at 50% 0,#0a3a8a 0,var(--navy) 45%,var(--navy2) 100%)}

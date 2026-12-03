@@ -67,7 +67,10 @@
     return 'u' + Array.from(new TextEncoder().encode(n)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('').slice(0, 78);
   }
   function parseProgress(p) {
-    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } }
+    if (typeof p === 'string') {
+      var t = p.indexOf('<') >= 0 ? (new DOMParser().parseFromString(p, 'text/html').body.textContent || '') : p;
+      try { p = JSON.parse(t.trim() || 'null'); } catch (e) { p = null; }
+    }
     return p && typeof p === 'object' ? { best: p.best || {}, st: p.st || {} } : null;
   }
   function myRow() { if (!rows || !uid) return null; for (var i = 0; i < rows.length; i++) if (rows[i].id === uid) return rows[i]; return null; }
@@ -220,14 +223,18 @@
   var sparks = [];
 
   var rotated = false;
-  function isPhone() { return Math.min(window.innerWidth, window.innerHeight) <= 560 && (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window); }
+  function vpW() { return document.documentElement.clientWidth || window.innerWidth; }
+  function vpH() { return window.innerHeight || document.documentElement.clientHeight; }
+  function isPhone() { return Math.min(vpW(), vpH()) <= 560 && (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window); }
   function layout() {
     var play = $('play'), cell = $('stagecell'), stage = cell.firstElementChild;
     var on = play.classList.contains('on') && isPhone();
-    document.body.classList.toggle('mplay', on);
-    rotated = on && window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('mplay', on); document.documentElement.classList.toggle('mplay', on);
+    rotated = on && vpH() > vpW();
+    // clear old sizes first so the page never briefly gets wider than the screen (iOS then zooms out and sticks)
+    play.style.width = play.style.height = play.style.transform = ''; stage.style.width = stage.style.height = '';
     if (on) {
-      var vw = window.innerWidth, vh = window.innerHeight, w = rotated ? vh : vw, h = rotated ? vw : vh;
+      var vw = vpW(), vh = vpH(), w = rotated ? vh : vw, h = rotated ? vw : vh;
       play.style.width = w + 'px'; play.style.height = h + 'px';
       play.style.transform = rotated ? 'translateX(' + vw + 'px) rotate(90deg)' : '';
       var cw = cell.clientWidth, ch = cell.clientHeight, sw = Math.min(cw, ch * W / H);
@@ -243,8 +250,16 @@
     var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr * H / W); scale = cv.width / W;
   }
-  window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
+  var settleTimers = [];
+  function settle() {
+    resize();
+    settleTimers.forEach(clearTimeout);
+    settleTimers = [120, 350, 700, 1200].map(function (ms) { return setTimeout(function () { window.scrollTo(0, 0); resize(); }, ms); });
+  }
+  window.addEventListener('resize', settle);
+  window.addEventListener('orientationchange', settle);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', settle);
+  try { screen.orientation.addEventListener('change', settle); } catch (e) {}
 
   function inkUsed() { return C.strokesLength(strokes) + (cur ? C.strokesLength([cur]) : 0); }
   function hud() {
