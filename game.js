@@ -635,6 +635,18 @@
       path(s); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4.5; ctx.stroke();
     });
   }
+  // The header's white logo, reused on the van; a navy copy is made once for the Golden Sleigh.
+  var logoW = null, logoN = null;
+  function vanLogo(navy) {
+    var im = document.getElementById('logo');
+    if (!im || !im.complete || !im.naturalWidth) return null;
+    if (!navy) return im;
+    if (!logoN) {
+      logoN = document.createElement('canvas'); logoN.width = im.naturalWidth; logoN.height = im.naturalHeight;
+      var c2 = logoN.getContext('2d'); c2.drawImage(im, 0, 0); c2.globalCompositeOperation = 'source-in'; c2.fillStyle = NAVY; c2.fillRect(0, 0, logoN.width, logoN.height);
+    }
+    return logoN;
+  }
   function drawCar(parts) {
     var a = parts[0], b = parts[1], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
     var up = ((parts[2].x - cx) * -Math.sin(ang) + (parts[2].y - cy) * Math.cos(ang)) < 0 ? 1 : -1;
@@ -643,8 +655,11 @@
     if (gold) { ctx.shadowColor = GOLD; ctx.shadowBlur = 14; }
     ctx.fillStyle = gold ? '#E8B83A' : RED; rr(-23, -24, 46, 22, 6); ctx.fill(); ctx.shadowBlur = 0;
     ctx.fillStyle = gold ? '#b8891c' : '#a00a22'; ctx.fillRect(-23, -6, 46, 4);
-    ctx.fillStyle = '#cfe8ff'; rr(6, -20, 13, 9, 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'left'; ctx.fillText('RLB', -19, -9);
+    ctx.fillStyle = '#cfe8ff'; rr(9, -20, 10, 9, 2); ctx.fill();
+    // RLB Digital logo on the side panel (navy on the Golden Sleigh so it still stands out)
+    var lg = vanLogo(gold);
+    if (lg) ctx.drawImage(lg, -21, -19.8, 28.5, 13.3);
+    else { ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'left'; ctx.fillText('RLB', -19, -9); }
     ctx.fillStyle = GOLD; ctx.fillRect(-17, -33, 13, 9); ctx.fillStyle = '#1F7A4D'; ctx.fillRect(-12, -33, 3, 9); ctx.fillRect(-17, -30, 13, 2.5);
     ctx.fillStyle = '#fff'; ctx.fillRect(4, -26, 16, 3.5); ctx.fillStyle = RED; ctx.beginPath(); ctx.moveTo(6, -25); ctx.lineTo(18, -25); ctx.lineTo(9, -37); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(8.5, -37, 2.6, 0, 7); ctx.fill();
