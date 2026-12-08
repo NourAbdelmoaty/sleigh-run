@@ -180,6 +180,33 @@ header #settings{padding:6px 10px;font-size:16px}
 .mcard:has(.vgrid){width:min(680px,96%)}
 .setrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .setrow button{flex:1;background:#e7ecf5;color:var(--navy);font-size:14px;white-space:nowrap}
+
+/* ---------- Christmas market lobby ---------- */
+body.inlobby header{display:none}
+body.inlobby{overflow:hidden}
+#lobby.on{position:fixed;inset:0;z-index:4;display:block;background:#e6eef8}
+#lcv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:default}
+.ltop{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:linear-gradient(rgba(0,22,64,.75),rgba(0,22,64,0))}
+.ltop .sp{flex:1}
+.lpill{background:rgba(255,255,255,.92);color:var(--navy);font-weight:800;font-size:13px;padding:7px 12px;border-radius:999px}
+.lstatus{font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 3px #000}
+.ltop button{padding:9px 14px;font-size:14px}
+#lobbySettings{background:rgba(255,255,255,.92);color:var(--navy);padding:8px 11px;font-size:16px}
+.llog{position:absolute;left:10px;top:58px;width:min(340px,70vw);font-size:13px;line-height:1.35;color:var(--navy);pointer-events:none}
+.llog div{background:rgba(255,255,255,.82);border-radius:10px;padding:5px 9px;margin-bottom:4px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.doorhint{position:absolute;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--gold);color:#3a2a00;font-weight:800;font-size:15px;padding:12px 18px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.3);transition:transform .3s}
+.doorhint.on{transform:translate(-50%,0)}
+.joy{position:absolute;left:22px;bottom:calc(22px + env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:rgba(0,36,93,.28);border:3px solid rgba(255,255,255,.7);display:none;touch-action:none}
+.joyk{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.3);pointer-events:none}
+@media (pointer:coarse){.joy{display:block}}
+.lbtns{position:absolute;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;gap:10px}
+.lbtns button{width:58px;height:58px;border-radius:50%;font-size:26px;padding:0;background:rgba(255,255,255,.95);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.chatbar{position:absolute;left:0;right:0;bottom:0;margin:0}
+.chatwrap{display:none;gap:8px;padding:10px;background:rgba(0,22,64,.9)}
+.chatwrap.on{display:flex}
+.chatwrap input{flex:1;font:inherit;font-size:16px;padding:11px 14px;border-radius:12px;border:0}
+.marketbar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-bottom:12px;padding:10px 14px;border-radius:14px;background:linear-gradient(100deg,rgba(31,122,77,.7),rgba(156,199,240,.25));border:1px solid rgba(156,199,240,.5);font-size:22px}
+.marketbar span{flex:1}.marketbar b{display:block;font-size:15px}.marketbar small{font-size:12px;opacity:.85;font-weight:500}
 @media (max-width:520px){.hud h2{font-size:20px}.ctrl button{font-size:14px}}
 </style>
 </head>
@@ -214,6 +241,7 @@ header #settings{padding:6px 10px;font-size:16px}
       <div><span class="t">Your rank</span><br><span class="big xmas" id="title">Trainee Elf</span></div>
       <div style="text-align:right"><span class="t">Score</span><br><span class="big" id="total">0</span> <span id="starsTot" style="color:var(--gold);font-weight:700"></span></div>
     </div>
+    <button class="marketbar" id="marketBtn" hidden>🎄 <span><b>Back to the Christmas Market</b><small>Drive around, meet colleagues and chat</small></span> ›</button>
     <button class="wishbar" id="wishbar"><span class="gift">🎁</span><span><b>Santa’s Wishes</b><small id="wishsub">Get ★★★ on a delivery to unwrap a wish</small></span><span class="wcount" id="wishcount">0/10</span></button>
     <div class="tabs"><button id="tabL" class="on">Deliveries</button><button id="tabB">Leaderboard</button></div>
     <div id="levels" class="grid"></div>
@@ -236,10 +264,25 @@ header #settings{padding:6px 10px;font-size:16px}
     </div>
     <p class="note">★★★ = deliver it · collect every present · use less snow than the gold mark. Three stars unwrap one of Santa’s Wishes. Keys: Space = go, Z = undo, R = retry.</p>
   </section>
+  <section id="lobby" class="screen">
+    <canvas id="lcv"></canvas>
+    <div class="ltop">
+      <span class="lpill" id="lobbyCount">🎄 1 in the market</span>
+      <span class="lstatus" id="lobbyStatus"></span>
+      <span class="sp"></span>
+      <button id="lobbySettings" aria-label="Settings">⚙</button>
+      <button id="playBtn" class="primary">🎮 Play Sleigh Run</button>
+    </div>
+    <div class="llog" id="lobbyLog"></div>
+    <button class="doorhint" id="doorHint">🎮 Enter the Depot to play · tap here or press Enter</button>
+    <div class="joy" id="joy"><div class="joyk" id="joyk"></div></div>
+    <div class="lbtns"><button id="honkBtn" aria-label="Honk">📯</button><button id="chatBtn" aria-label="Chat">💬</button></div>
+    <form class="chatbar" id="chatform"><div id="chatbar" class="chatwrap"><input id="chatin" maxlength="80" placeholder="Say something festive…" autocomplete="off"><button class="primary" type="submit">Send</button></div></form>
+  </section>
 </main>
 <div id="layer"><canvas id="fx"></canvas><div id="modal"><div class="mcard" id="mcard"></div></div><div id="toast"></div></div>
-<script src="config.js?v=20261208b"></script>
-<script src="core.js?v=20261208b"></script>
-<script src="game.js?v=20261208b"></script>
+<script src="config.js?v=20261208c"></script>
+<script src="core.js?v=20261208c"></script>
+<script src="game.js?v=20261208c"></script>
 </body>
 </html>
