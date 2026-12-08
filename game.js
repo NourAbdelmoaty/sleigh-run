@@ -7,7 +7,7 @@
   /* ---------- player state ---------- */
   var KEY = 'rlb-sleigh-run-v1';
   var me = { name: '', best: {}, st: {} };
-  function loadLocal() { try { var j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && typeof j === 'object') { me.name = String(j.name || ''); me.best = j.best || {}; me.st = j.st || {}; } } catch (e) {} }
+  function loadLocal() { try { var j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && typeof j === 'object') { me.name = String(j.name || ''); me.best = j.best || {}; me.st = j.st || {}; if (j.v) me.v = String(j.v); } } catch (e) {} }
   function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(me)); } catch (e) {} }
   function totals(p) {
     var t = 0, s = 0, d = 0;
@@ -28,7 +28,7 @@
       var timer = setTimeout(function () { if (boardState === 'loading') { boardState = 'slow'; renderBoard(); } }, 10000);
       db.collection('scores').orderBy('total', 'desc').limit(200).onSnapshot(function (snap) {
         clearTimeout(timer);
-        rows = snap.docs.map(function (d) { var x = d.data() || {}; return { id: d.id, name: String(x.name || 'Mystery Elf').slice(0, 20), total: +x.total || 0, stars: +x.stars || 0, done: +x.done || 0 }; });
+        rows = snap.docs.map(function (d) { var x = d.data() || {}; return { id: d.id, name: String(x.name || 'Mystery Elf').slice(0, 20), total: +x.total || 0, stars: +x.stars || 0, done: +x.done || 0, v: x.v ? String(x.v) : '' }; });
         boardState = 'live'; renderBoard();
       }, function () { clearTimeout(timer); boardState = 'local'; rows = null; renderBoard(); });
       return user ? user.id() : null;
@@ -71,7 +71,7 @@
       var t = p.indexOf('<') >= 0 ? (new DOMParser().parseFromString(p, 'text/html').body.textContent || '') : p;
       try { p = JSON.parse(t.trim() || 'null'); } catch (e) { p = null; }
     }
-    return p && typeof p === 'object' ? { best: p.best || {}, st: p.st || {} } : null;
+    return p && typeof p === 'object' ? { best: p.best || {}, st: p.st || {}, v: p.v ? String(p.v) : '' } : null;
   }
   function isMine(r) { return !!uid && (r.id === uid || nameId(r.name) === uid); }
   function myRow() {
@@ -85,6 +85,7 @@
     var r = myRow(), changed = false;
     if (!r) return false;
     var p = r.progress, has = p && Object.keys(p.best).length;
+    if (!me.v && p && p.v) { me.v = p.v; changed = true; }
     if (!has && r.done > 0 && r.total > 0) {
       var n = Math.min(LV.length, r.done), per = Math.round(r.total / n), sp = Math.min(3, Math.max(1, Math.round(r.stars / n)));
       p = { best: {}, st: {} };
@@ -108,6 +109,7 @@
       var k = 'l' + i;
       if ((me.best[k] || 0) > (+r.progress.best[k] || 0) || (me.st[k] || 0) > (+r.progress.st[k] || 0)) return true;
     }
+    if (me.v && r.progress.v !== me.v) return true;
     return false;
   }
   var lastRaw = '';
@@ -132,6 +134,7 @@
         return { id: String(f('id', 'Title') || '').trim().toLowerCase(), name: String(f('name', 'PlayerName') || 'Mystery Elf').slice(0, 20),
           total: +f('total', 'Total') || 0, stars: +f('stars', 'Stars') || 0, done: +f('done', 'Done') || 0, progress: parseProgress(f('progress', 'Progress')) };
       }).filter(function (r) { return r.id; });
+      rows.forEach(function (r) { r.v = r.progress && r.progress.v; });
       boardState = 'live'; mergeRemote(); renderBoard(); showDebug();
     });
   }
@@ -167,8 +170,8 @@
       var save = (typeof window.SLEIGH_SAVE_URL === 'string' && window.SLEIGH_SAVE_URL.trim()) || '';
       var req = save
         // Microsoft / Power Automate: save is a plain GET with the score in the query string (no CORS preflight).
-        ? fetch(save + (save.indexOf('?') < 0 ? '?' : '&') + ['id=' + encodeURIComponent(uid), 'name=' + encodeURIComponent(me.name), 'total=' + t0.total, 'stars=' + t0.stars, 'done=' + t0.done, 'progress=' + encodeURIComponent(JSON.stringify({ best: me.best, st: me.st }))].join('&'), { cache: 'no-store' })
-        : fetch(scoresUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ id: uid, name: me.name, total: t0.total, stars: t0.stars, done: t0.done, best: me.best, st: me.st }) });
+        ? fetch(save + (save.indexOf('?') < 0 ? '?' : '&') + ['id=' + encodeURIComponent(uid), 'name=' + encodeURIComponent(me.name), 'total=' + t0.total, 'stars=' + t0.stars, 'done=' + t0.done, 'progress=' + encodeURIComponent(JSON.stringify({ best: me.best, st: me.st, v: me.v || 'classic' }))].join('&'), { cache: 'no-store' })
+        : fetch(scoresUrl(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ id: uid, name: me.name, total: t0.total, stars: t0.stars, done: t0.done, best: me.best, st: me.st, v: me.v || 'classic' }) });
       req
         .then(function () { return restLoad(); }).catch(function () {})
         .then(function () { saving = false; if (dirty) pushScore(); });
@@ -178,7 +181,7 @@
     if (saving) { dirty = true; return; }
     saving = true; dirty = false;
     var t = totals(me);
-    db.doc('scores/' + uid).set({ name: me.name, total: t.total, stars: t.stars, done: t.done, best: me.best, st: me.st, at: Date.now() })
+    db.doc('scores/' + uid).set({ name: me.name, total: t.total, stars: t.stars, done: t.done, best: me.best, st: me.st, v: me.v || 'classic', at: Date.now() })
       .catch(function (e) { if (e && e.code === 'invalid_argument') { cloudWrite = false; renderBoard(); } })
       .then(function () { saving = false; if (dirty) pushScore(); });
   }
@@ -194,7 +197,7 @@
     'Your out-of-office message will be the best thing you write all year.',
     'May your passwords never expire at the worst possible moment.',
     'Every train home this Christmas runs on time. Santa checked.',
-    'The Golden Sleigh is yours. Merry Christmas from all of us at RLB Digital!'
+    'A Golden Star by your name, and a very Merry Christmas from all of us at RLB Digital!'
   ];
   function wishCount() { var n = 0; for (var i = 1; i <= LV.length; i++) if ((me.st['l' + i] || 0) >= 3) n++; return n; }
   function golden() { return wishCount() >= LV.length; }
@@ -239,7 +242,7 @@
        ['star', '★', 'Star 1: deliver the parcel to the tree.'],
        ['star', '★', 'Star 2: collect every 🎁 present on the way.'],
        ['star', '★', 'Star 3: use less snow than the gold mark on the snow bar.'],
-       ['prize', '🎁', 'Get all 3 stars on a delivery to unwrap one of Santa’s Wishes. Collect all 10 for the Golden Sleigh.'],
+       ['prize', '🎁', 'Get all 3 stars on a delivery to unwrap one of Santa’s Wishes. Collect all 10 for a 🌟 Golden Star by your name on the leaderboard.'],
        ['prize', '🏆', 'Your best score on each delivery counts. Reach the top 3 to take your place on the podium.']
       ].forEach(function (x) { var li = mk(ul, 'li', x[0]); mk(li, 'b', 'i', x[1]); mk(li, 'span', '', x[2]); });
       mk(c, 'p', '', 'Tip: the chips at the top of each level light up as you earn each star.');
@@ -251,7 +254,7 @@
   function wishAlbum() {
     modal(function (c, close) {
       mk(c, 'h2', 'xmas', 'Santa’s Wishes');
-      mk(c, 'p', '', wishCount() + ' of 10 unwrapped. Every ★★★ delivery unwraps one.' + (golden() ? ' The Golden Sleigh is yours!' : ' Unwrap all 10 for the Golden Sleigh.'));
+      mk(c, 'p', '', wishCount() + ' of 10 unwrapped. Every ★★★ delivery unwraps one.' + (golden() ? ' Your 🌟 Golden Star is on the leaderboard!' : ' Unwrap all 10 for a 🌟 Golden Star on the leaderboard.'));
       var gd = mk(c, 'div', 'wishgrid');
       LV.forEach(function (L2, i) {
         var got = (me.st['l' + (i + 1)] || 0) >= 3, d = mk(gd, 'div', got ? 'got' : 'locked');
@@ -267,14 +270,14 @@
       mk(c, 'p', '', 'Three stars on “' + LV[i].name + '”. You unwrapped a wish:');
       var box = mk(c, 'div', 'box', '🎁'), card = mk(c, 'div', 'wishcard', WISHES[i]);
       var n = wishCount(), done = n >= LV.length;
-      var note = mk(c, 'p', '', done ? '🏆 All 10 wishes collected. Your van now has Golden Sleigh trim!' : n + ' of 10 wishes collected. ' + (LV.length - n) + ' to go for the Golden Sleigh.');
+      var note = mk(c, 'p', '', done ? '🌟 All 10 wishes collected. You’ve earned a Golden Star by your name on the leaderboard!' : n + ' of 10 wishes collected. ' + (LV.length - n) + ' to go for the 🌟 Golden Star.');
       note.style.display = 'none';
       var b = mk(c, 'button', 'primary go', 'Unwrap it!');
       function open() {
         if (box.classList.contains('open')) return close();
-        box.classList.add('open'); box.textContent = done ? '🛷' : '✨'; card.classList.add('on'); note.style.display = '';
+        box.classList.add('open'); box.textContent = done ? '🌟' : '✨'; card.classList.add('on'); note.style.display = '';
         SFX.wish(); confetti(done ? 160 : 70, done ? [GOLD, '#fff3c4', '#e0b24a', RED] : null);
-        b.textContent = done ? 'Ride the Golden Sleigh 🎅' : 'Lovely, thanks Santa!';
+        b.textContent = done ? 'Shine on! 🌟' : 'Lovely, thanks Santa!';
       }
       b.onclick = open; box.onclick = open;
     });
@@ -301,7 +304,7 @@
     $('starsTot').textContent = '★ ' + t.stars + '/30';
     var wc = wishCount();
     $('wishcount').textContent = wc + '/10';
-    $('wishsub').textContent = golden() ? 'All 10 unwrapped. The Golden Sleigh is yours!' : wc ? (10 - wc) + ' left to unwrap. Tap to read yours.' : 'Get ★★★ on a delivery to unwrap a wish';
+    $('wishsub').textContent = golden() ? 'All 10 unwrapped. Your 🌟 Golden Star is on the leaderboard!' : wc ? (10 - wc) + ' left to unwrap. Tap to read yours.' : 'Get ★★★ on a delivery to unwrap a wish';
     var box = $('levels'); box.textContent = '';
     var nextIdx = -1; for (var i = 0; i < LV.length; i++) if (unlocked(i) && !(me.best['l' + (i + 1)] > 0)) { nextIdx = i; break; }
     LV.forEach(function (L, i) {
@@ -324,8 +327,8 @@
       list = rows.filter(function (r) { return !isMine(r); }).sort(function (a, b) { return b.total - a.total; }).filter(function (r) {
         var k = rest ? nameId(r.name) : r.id; if (seen[k]) return false; seen[k] = 1; return true;
       });
-      if (me.name && (t.done || uid)) list.push({ id: uid || 'me', name: me.name, total: t.total, stars: t.stars, me: true });
-    } else list = me.name ? [{ id: 'me', name: me.name, total: t.total, stars: t.stars, me: true }] : [];
+      if (me.name && (t.done || uid)) list.push({ id: uid || 'me', name: me.name, total: t.total, stars: t.stars, v: me.v, me: true });
+    } else list = me.name ? [{ id: 'me', name: me.name, total: t.total, stars: t.stars, v: me.v, me: true }] : [];
     list.sort(function (a, b) { return b.total - a.total || b.stars - a.stars; });
     return list;
   }
@@ -352,7 +355,7 @@
       var medal = ['🥇', '🥈', '🥉'][i] || String(i + 1);
       [medal, null, '★ ' + r.stars, r.total.toLocaleString()].forEach(function (v, c) {
         var td = document.createElement('td');
-        if (c === 1) { td.textContent = r.name + (r.me ? ' (you)' : ''); var s = document.createElement('span'); s.className = 'ttl'; s.textContent = titleFor(r.stars); td.appendChild(s); }
+        if (c === 1) { td.textContent = vanById(r.v).emoji + ' ' + r.name + (r.stars >= 30 ? ' 🌟' : '') + (r.me ? ' (you)' : ''); var s = document.createElement('span'); s.className = 'ttl'; s.textContent = titleFor(r.stars); td.appendChild(s); }
         else { td.textContent = v; if (c > 1) td.className = 'r'; }
         tr.appendChild(td);
       });
@@ -635,7 +638,7 @@
       path(s); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4.5; ctx.stroke();
     });
   }
-  // The header's white logo, reused on the van; a navy copy is made once for the Golden Sleigh.
+  // The header's white logo, reused on the side of the van.
   var logoW = null, logoN = null;
   function vanLogo(navy) {
     var im = document.getElementById('logo');
@@ -647,32 +650,199 @@
     }
     return logoN;
   }
+  /* ---------- the seven sleighs ---------- */
+  var VANS = [
+    { id: 'classic', name: 'Ho-Ho Express', emoji: '🎅', driver: 'santa', body: '#CD0E2C', band: '#a00a22', lights: ['#fff6d5', '#ffe9a8'], deco: null,
+      line: 'The big man himself. Still refuses to use the sat nav.' },
+    { id: 'dasher', name: 'Dasher’s Day Off', emoji: '🦌', driver: 'reindeer', body: '#1d3f8f', band: '#132c66', lights: ['#ff3b3b', '#3bd16f', '#ffd23b', '#3bb3ff', '#ff7ad9'], deco: 'holly',
+      line: 'Off sleigh duty, driving himself for once. Hooves on the wheel.' },
+    { id: 'melty', name: 'Melty Mike', emoji: '⛄', driver: 'snowman', body: '#0f7c8c', band: '#0a5a66', lights: ['#bfe8ff', '#ffffff', '#7cc8ff'], deco: 'snow',
+      line: 'Put the heater on full. Big mistake.' },
+    { id: 'waddles', name: 'Waddles McFlipper', emoji: '🐧', driver: 'penguin', body: '#5b2a86', band: '#41196a', lights: ['#ffd23b', '#fff2b0'], deco: 'tinsel',
+      line: 'Can’t fly. Can’t really drive either. Very confident though.' },
+    { id: 'crumbs', name: 'Crumbs', emoji: '🍪', driver: 'ginger', body: '#7a3f1d', band: '#5a2c12', lights: null, deco: 'icing',
+      line: 'Slightly nibbled. Please don’t ask about the left ear.' },
+    { id: 'elf', name: 'Overtime Elf', emoji: '🧝', driver: 'elf', body: '#1F7A4D', band: '#145536', lights: ['#ff3b3b', '#3bd16f'], deco: 'candy',
+      line: 'Third double shift this week. Running purely on mince pies.' },
+    { id: 'sprout', name: 'The Sprout Nobody Ordered', emoji: '🥬', driver: 'sprout', body: '#33373f', band: '#22252b', lights: ['#7bd36b'], deco: 'holly',
+      line: 'Turned up uninvited. Like every Christmas dinner.' }
+  ];
+  function vanById(id) { for (var i = 0; i < VANS.length; i++) if (VANS[i].id === id) return VANS[i]; return VANS[0]; }
+  function myVan() { return vanById(me.v); }
+
+  // The header's white logo, reused on the side of every van.
+  function vanLogo() { var im = document.getElementById('logo'); return im && im.complete && im.naturalWidth ? im : null; }
+  function rrc(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function circ(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+
+  // Driver pops out of the sunroof: head centred at (hx, hy).
+  function paintDriver(c, kind, t) {
+    var hx = 12, hy = -29 + Math.sin(t * 3) * 0.6, skin = '#f6c9a8';
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    function eyes(col, dx) { circ(c, hx + 1.2 + (dx || 0), hy - 0.8, 0.85, col || '#1b1b1b'); circ(c, hx + 4 + (dx || 0), hy - 0.8, 0.85, col || '#1b1b1b'); }
+    if (kind === 'santa') {
+      circ(c, hx, hy, 5.4, skin);
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + 0.5, hy + 0.8, 6.2, 0.05, Math.PI - 0.05); c.fill();     // beard
+      circ(c, hx + 1.4, hy + 0.9, 1.6, '#fff'); circ(c, hx + 3.8, hy + 0.9, 1.6, '#fff');                       // moustache
+      circ(c, hx + 4.6, hy - 0.1, 1, '#e98f8f'); eyes();
+      c.fillStyle = RED; c.beginPath(); c.moveTo(hx - 6, hy - 3); c.lineTo(hx + 6, hy - 3); c.quadraticCurveTo(hx + 3, hy - 13, hx - 4, hy - 11); c.closePath(); c.fill();
+      c.fillStyle = '#fff'; rrc(c, hx - 6.5, hy - 4.6, 13, 2.8, 1.4); c.fill(); circ(c, hx - 4.5, hy - 11.2, 1.9, '#fff');
+    } else if (kind === 'reindeer') {
+      c.strokeStyle = '#7a5030'; c.lineWidth = 1.3;                                                              // antlers
+      c.beginPath(); c.moveTo(hx - 2, hy - 4); c.lineTo(hx - 5, hy - 11); c.moveTo(hx - 3.6, hy - 7.5); c.lineTo(hx - 7.5, hy - 8.5); c.moveTo(hx - 4.4, hy - 9.6); c.lineTo(hx - 2.4, hy - 12);
+      c.moveTo(hx + 2.5, hy - 4); c.lineTo(hx + 5, hy - 11.5); c.moveTo(hx + 3.8, hy - 7.6); c.lineTo(hx + 7.8, hy - 8.4); c.moveTo(hx + 4.5, hy - 9.8); c.lineTo(hx + 2.6, hy - 12.4); c.stroke();
+      c.fillStyle = '#8a5a35'; c.beginPath(); c.ellipse(hx - 5.6, hy - 2.6, 2.4, 1.2, -0.5, 0, 7); c.fill();          // ear
+      c.beginPath(); c.ellipse(hx + 0.6, hy, 5.2, 5.6, 0, 0, 7); c.fill();
+      c.fillStyle = '#c9986a'; c.beginPath(); c.ellipse(hx + 3.4, hy + 2.4, 3.2, 2.4, 0, 0, 7); c.fill();               // muzzle
+      circ(c, hx + 5.6, hy + 1.6, 1.4, '#2a1a12'); eyes();
+      c.fillStyle = '#3bd16f'; rrc(c, hx - 4.5, hy + 4.4, 10, 2.2, 1); c.fill();                                       // scarf
+    } else if (kind === 'snowman') {
+      circ(c, hx, hy, 5.8, '#ffffff'); c.strokeStyle = '#cfe3f5'; c.lineWidth = 0.6; c.beginPath(); c.arc(hx, hy, 5.8, 0, 7); c.stroke();
+      eyes(); c.fillStyle = '#ff8a1f'; c.beginPath(); c.moveTo(hx + 2.2, hy + 0.6); c.lineTo(hx + 9, hy + 1.6); c.lineTo(hx + 2.2, hy + 2.2); c.fill();   // carrot
+      [[-1, 3.2], [1, 3.9], [3, 3.6]].forEach(function (m) { circ(c, hx + m[0], hy + m[1], 0.55, '#1b1b1b'); });          // coal smile
+      var d = (t * 0.8) % 1; c.fillStyle = '#7cc8ff'; c.beginPath(); c.arc(hx - 6, hy - 1 + d * 6, 1.1, 0, 7); c.fill();    // sweat drip
+      c.fillStyle = '#2b6cb0'; c.beginPath(); c.arc(hx, hy - 3, 6, Math.PI, 0); c.fill(); circ(c, hx, hy - 9.4, 1.8, '#fff'); // beanie
+      c.fillStyle = '#fff'; c.fillRect(hx - 6, hy - 3.6, 12, 1.6);
+    } else if (kind === 'penguin') {
+      circ(c, hx, hy, 5.8, '#16181d');
+      c.fillStyle = '#fff'; c.beginPath(); c.ellipse(hx + 1.6, hy + 0.6, 3.6, 4.2, 0, 0, 7); c.fill();
+      eyes(); c.fillStyle = '#ff9a1f'; c.beginPath(); c.moveTo(hx + 3.2, hy + 0.8); c.lineTo(hx + 8, hy + 1.8); c.lineTo(hx + 3.2, hy + 2.8); c.fill();
+      c.fillStyle = RED; rrc(c, hx - 5.4, hy + 4.2, 11, 2.4, 1.2); c.fill(); c.fillRect(hx - 4.5, hy + 5, 2.4, 4.6);           // scarf
+      c.fillStyle = '#ffd23b'; c.beginPath(); c.moveTo(hx - 4, hy - 4.6); c.lineTo(hx + 4, hy - 4.6); c.lineTo(hx, hy - 11); c.fill(); // party hat
+    } else if (kind === 'ginger') {
+      c.fillStyle = '#c0712f'; c.beginPath(); c.arc(hx, hy, 5.8, 0, 7); c.arc(hx - 5.6, hy - 2.8, 2.6, 0, 7, true); c.fill('evenodd'); // nibbled ear
+      c.strokeStyle = '#fff'; c.lineWidth = 0.9; c.beginPath(); c.arc(hx + 1.6, hy + 1, 2.6, 0.25, Math.PI - 0.25); c.stroke();
+      circ(c, hx + 0.4, hy - 1.6, 0.95, '#fff'); circ(c, hx + 3.6, hy - 1.6, 0.95, '#fff');
+      c.beginPath(); c.moveTo(hx - 3.4, hy - 4.6); for (var k = 0; k <= 6; k++) c.lineTo(hx - 3.4 + k * 1.3, hy - 4.6 + (k % 2 ? -0.9 : 0)); c.stroke(); // icing hairline
+    } else if (kind === 'elf') {
+      c.fillStyle = skin; c.beginPath(); c.moveTo(hx - 4.6, hy - 1); c.lineTo(hx - 9, hy - 4.5); c.lineTo(hx - 4.4, hy + 1.6); c.fill();   // pointy ear
+      circ(c, hx, hy, 5.2, skin);
+      c.strokeStyle = '#1b1b1b'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(hx + 0.4, hy - 0.6); c.lineTo(hx + 2.2, hy - 0.6); c.moveTo(hx + 3.2, hy - 0.6); c.lineTo(hx + 5, hy - 0.6); c.stroke(); // sleepy eyes
+      c.strokeStyle = '#a98bb5'; c.lineWidth = 0.6; c.beginPath(); c.arc(hx + 1.3, hy + 0.4, 0.9, 0.2, Math.PI - 0.2); c.arc(hx + 4.1, hy + 0.4, 0.9, 0.2, Math.PI - 0.2); c.stroke(); // eye bags
+      c.strokeStyle = '#a0522d'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(hx + 1.5, hy + 3); c.lineTo(hx + 4, hy + 2.8); c.stroke();
+      c.fillStyle = '#1F7A4D'; c.beginPath(); c.moveTo(hx - 5.6, hy - 2.6); c.lineTo(hx + 5.6, hy - 2.6); c.quadraticCurveTo(hx + 8, hy - 12, hx + 13, hy - 10); c.closePath(); c.fill();
+      c.fillStyle = RED; c.fillRect(hx - 5.8, hy - 3.8, 11.6, 1.8); circ(c, hx + 13, hy - 10, 1.6, '#ffd23b');
+    } else if (kind === 'sprout') {
+      circ(c, hx, hy, 5.8, '#6aa84f');
+      c.strokeStyle = '#3f7a2c'; c.lineWidth = 0.8; c.beginPath(); c.arc(hx - 3, hy, 5, -1.1, 1.1); c.moveTo(hx + 5, hy - 4); c.arc(hx + 3, hy, 4.4, -1.2, 1.2); c.stroke();
+      circ(c, hx + 0.8, hy - 0.4, 0.85, '#1b1b1b'); circ(c, hx + 3.8, hy - 0.4, 0.85, '#1b1b1b');
+      c.strokeStyle = '#1b1b1b'; c.lineWidth = 0.8; c.beginPath(); c.arc(hx + 2.3, hy + 3.8, 1.8, Math.PI + 0.4, -0.4); c.stroke();   // sad mouth
+      circ(c, hx + 4.8, hy + 1.6 + ((t * 0.6) % 1) * 3, 0.7, '#7cc8ff');                                                             // single tear
+      c.fillStyle = '#ffd23b'; c.beginPath(); c.moveTo(hx - 3.6, hy - 4.6); c.lineTo(hx + 3.6, hy - 4.6); c.lineTo(hx - 0.5, hy - 12); c.fill();
+      circ(c, hx - 1.2, hy - 7, 0.6, RED); circ(c, hx + 0.8, hy - 5.6, 0.6, '#3bb3ff');
+    }
+  }
+
+  // Draw a whole van at the origin (axle line), facing right.
+  function paintVan(c, van, spin, t) {
+    // body + band
+    c.fillStyle = van.body; rrc(c, -23, -24, 46, 22, 6); c.fill();
+    c.fillStyle = van.band; c.fillRect(-23, -6, 46, 4);
+    c.save(); rrc(c, -23, -24, 46, 22, 6); c.clip();
+    if (van.deco === 'candy') { c.fillStyle = '#fff'; for (var x = -30; x < 26; x += 6) { c.beginPath(); c.moveTo(x, -2); c.lineTo(x + 3, -2); c.lineTo(x + 7, -6); c.lineTo(x + 4, -6); c.fill(); } }
+    if (van.deco === 'tinsel') { c.strokeStyle = '#ffd23b'; c.lineWidth = 1.2; c.beginPath(); for (var x2 = -23; x2 <= 23; x2 += 2) c.lineTo(x2, x2 % 4 ? -5.6 : -2.6); c.stroke(); }
+    if (van.deco === 'icing') { c.strokeStyle = '#fff'; c.lineWidth = 1.4; c.beginPath(); for (var x3 = -23; x3 <= 23; x3 += 1) c.lineTo(x3, -21.6 + Math.sin(x3 * 0.9) * 1.1); c.stroke();
+      c.beginPath(); for (var x4 = -23; x4 <= 23; x4 += 1) c.lineTo(x4, -4 + Math.sin(x4 * 0.9) * 1.1); c.stroke(); }
+    if (van.deco === 'snow') { c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 0.7; [[13, -8], [19, -5], [-19, -4.2]].forEach(function (s) {
+      c.beginPath(); for (var k = 0; k < 3; k++) { var an = k * Math.PI / 3; c.moveTo(s[0] - Math.cos(an) * 1.8, s[1] - Math.sin(an) * 1.8); c.lineTo(s[0] + Math.cos(an) * 1.8, s[1] + Math.sin(an) * 1.8); } c.stroke(); }); }
+    c.restore();
+    // window + logo
+    c.fillStyle = '#cfe8ff'; rrc(c, 9, -20, 10, 9, 2); c.fill();
+    var lg = vanLogo();
+    if (lg) c.drawImage(lg, -21, -19.8, 28.5, 13.3);
+    else { c.fillStyle = '#fff'; c.font = '800 8px system-ui'; c.textAlign = 'left'; c.fillText('RLB', -19, -9); }
+    // present on the roof
+    c.fillStyle = GOLD; c.fillRect(-17, -33, 13, 9); c.fillStyle = '#1F7A4D'; c.fillRect(-12, -33, 3, 9); c.fillRect(-17, -30, 13, 2.5);
+    if (van.deco === 'holly') { c.fillStyle = '#2e8b57'; c.beginPath(); c.ellipse(-0.5, -25.2, 3, 1.3, -0.4, 0, 7); c.ellipse(3.6, -25.2, 3, 1.3, 0.4, 0, 7); c.fill(); circ(c, 1.5, -25.8, 1.2, RED); circ(c, 2.9, -24.8, 1.1, RED); }
+    paintDriver(c, van.driver, t);
+    // fairy lights along the roof line
+    if (van.lights) {
+      c.strokeStyle = 'rgba(20,20,20,.55)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-21, -23.4);
+      for (var xl = -21; xl <= 21; xl += 3) c.lineTo(xl, -23.4 + (Math.abs(xl) % 6 === 3 ? 1.4 : 0)); c.stroke();
+      for (var b = 0, xb = -19.5; xb <= 20; xb += 6, b++) {
+        var on = 0.55 + 0.45 * Math.sin(t * 5 + b * 1.7), col = van.lights[b % van.lights.length];
+        c.globalAlpha = on; c.shadowColor = col; c.shadowBlur = 5; circ(c, xb, -21.8, 1.35, col); c.shadowBlur = 0; c.globalAlpha = 1;
+      }
+    }
+    circ(c, 22, -10, 2, GOLD);                                                   // headlight
+    [-15, 15].forEach(function (x) {
+      circ(c, x, 0, 9, '#0b1830');
+      c.strokeStyle = '#9CC7F0'; c.lineWidth = 2; c.beginPath();
+      for (var k = 0; k < 3; k++) { var an = spin + k * Math.PI * 2 / 3; c.moveTo(x, 0); c.lineTo(x + Math.cos(an) * 6, Math.sin(an) * 6); } c.stroke();
+    });
+  }
+
   function drawCar(parts) {
     var a = parts[0], b = parts[1], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
     var up = ((parts[2].x - cx) * -Math.sin(ang) + (parts[2].y - cy) * Math.cos(ang)) < 0 ? 1 : -1;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(1, up);
-    var gold = golden();
-    if (gold) { ctx.shadowColor = GOLD; ctx.shadowBlur = 14; }
-    // always the red RLB van; the Golden Sleigh reward adds a gold glow and gold trim
-    ctx.fillStyle = RED; rr(-23, -24, 46, 22, 6); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.fillStyle = gold ? GOLD : '#a00a22'; ctx.fillRect(-23, -6, 46, 4);
-    if (gold) { ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; rr(-23, -24, 46, 22, 6); ctx.stroke(); }
-    ctx.fillStyle = '#cfe8ff'; rr(9, -20, 10, 9, 2); ctx.fill();
-    // RLB Digital logo on the side panel (navy on the Golden Sleigh so it still stands out)
-    var lg = vanLogo(false);
-    if (lg) ctx.drawImage(lg, -21, -19.8, 28.5, 13.3);
-    else { ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'left'; ctx.fillText('RLB', -19, -9); }
-    ctx.fillStyle = GOLD; ctx.fillRect(-17, -33, 13, 9); ctx.fillStyle = '#1F7A4D'; ctx.fillRect(-12, -33, 3, 9); ctx.fillRect(-17, -30, 13, 2.5);
-    ctx.fillStyle = '#fff'; ctx.fillRect(4, -26, 16, 3.5); ctx.fillStyle = RED; ctx.beginPath(); ctx.moveTo(6, -25); ctx.lineTo(18, -25); ctx.lineTo(9, -37); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(8.5, -37, 2.6, 0, 7); ctx.fill();
-    ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(22, -10, 2, 0, 7); ctx.fill();
-    [-15, 15].forEach(function (x) {
-      ctx.fillStyle = '#0b1830'; ctx.beginPath(); ctx.arc(x, 0, 9, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#9CC7F0'; ctx.lineWidth = 2; ctx.beginPath();
-      for (var k = 0; k < 3; k++) { var an = wheelSpin * up + k * Math.PI * 2 / 3; ctx.moveTo(x, 0); ctx.lineTo(x + Math.cos(an) * 6, Math.sin(an) * 6); } ctx.stroke();
-    });
+    paintVan(ctx, myVan(), wheelSpin * up, clock);
     ctx.restore();
   }
+
+  /* ---------- sleigh picker (name screen + settings) ---------- */
+  var previews = [];
+  function vanCard(van, onPick) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'vcard'; b.dataset.v = van.id;
+    var cv2 = document.createElement('canvas'); cv2.className = 'vprev'; b.appendChild(cv2);
+    var n = document.createElement('b'); n.textContent = van.emoji + ' ' + van.name; b.appendChild(n);
+    var s = document.createElement('small'); s.textContent = van.line; b.appendChild(s);
+    b.onclick = function () { onPick(van); };
+    previews.push({ cv: cv2, van: van });
+    return b;
+  }
+  function markPicked(root) { [].forEach.call(root.querySelectorAll('.vcard'), function (x) { x.classList.toggle('on', x.dataset.v === myVan().id); }); }
+  function pickVan(van, root, quiet) {
+    if (me.v === van.id) return;
+    me.v = van.id; saveLocal(); markPicked(root);
+    if (!quiet) toast(van.emoji + ' ' + van.name + ' is at the wheel!');
+    SFX.go(); if (me.name) pushScore(); renderBoard();
+  }
+  function fillPicker(root) {
+    root.textContent = '';
+    previews = previews.filter(function (p) { return document.body.contains(p.cv); });
+    VANS.forEach(function (v) { root.appendChild(vanCard(v, function (van) { pickVan(van, root); })); });
+    markPicked(root);
+  }
+  // animate the little previews that are on screen
+  (function previewLoop(t0) {
+    requestAnimationFrame(function step(now) {
+      var t = (now - t0) / 1000;
+      previews = previews.filter(function (p) { return document.body.contains(p.cv); });
+      previews.forEach(function (p) {
+        var c = p.cv, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+        var d = Math.min(window.devicePixelRatio || 1, 2); if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+        var x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
+        var s = Math.min(w / 64, h / 58) * d; x.setTransform(s, 0, 0, s, c.width / 2 - 1 * s, c.height - 11 * s);
+        x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(-40, 9, 80, 3);
+        x.translate(0, -Math.abs(Math.sin(t * 4 + p.van.id.length)) * 0.8);
+        paintVan(x, p.van, t * 3, t + p.van.id.length);
+      });
+      requestAnimationFrame(step);
+    });
+  })(performance.now());
+  function settings() {
+    modal(function (c, close) {
+      mk(c, 'h2', 'xmas', 'Settings');
+      mk(c, 'p', '', 'Choose your sleigh. Your driver shows next to your name on the leaderboard.');
+      var grid = mk(c, 'div', 'vgrid'); fillPicker(grid);
+      var row = mk(c, 'div', 'setrow');
+      var snd = mk(row, 'button', '', muted ? '🔇 Sound off' : '🔊 Sound on');
+      snd.onclick = function () { muted = !muted; snd.textContent = muted ? '🔇 Sound off' : '🔊 Sound on'; try { localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); } catch (e) {} };
+      var nm = mk(row, 'button', '', '✏️ Change name'); nm.onclick = function () { close(); $('name').value = me.name; show('login'); };
+      var hp = mk(row, 'button', '', '❓ How to play'); hp.onclick = function () { close(); howToPlay(); };
+      var b = mk(c, 'button', 'primary go', 'Done'); b.onclick = close;
+    });
+  }
+  function firstPick() {
+    modal(function (c, close) {
+      mk(c, 'h2', 'xmas', 'New: pick your sleigh!');
+      mk(c, 'p', '', 'Seven festive rides, each with its own driver. You can switch any time in ⚙ Settings.');
+      var grid = mk(c, 'div', 'vgrid'); fillPicker(grid);
+      var b = mk(c, 'button', 'primary go', 'Let’s go!'); b.onclick = function () { if (!me.v) { me.v = 'classic'; saveLocal(); } close(); };
+    });
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     if (!$('play').classList.contains('on')) { last = now; return; }
@@ -714,16 +884,21 @@
   $('go').onclick = go;
   $('undo').onclick = function () { if (mode === 'draw') { strokes.pop(); hud(); } };
   $('clear').onclick = function () { if (mode === 'draw') { strokes = []; hud(); } };
-  $('mute').textContent = muted ? '♪ Off' : '♪ On';
-  $('mute').onclick = function () { muted = !muted; this.textContent = muted ? '♪ Off' : '♪ On'; try { localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); } catch (e) {} };
+  $('settings').onclick = settings;
   $('who').onclick = function () { $('name').value = me.name; show('login'); };
+  var pickedOnLogin = '';
+  (function () {
+    var root = $('vpick'); previews = previews.filter(function (p) { return document.body.contains(p.cv); });
+    VANS.forEach(function (v) { root.appendChild(vanCard(v, function (van) { pickedOnLogin = van.id; me.v = van.id; markPicked(root); SFX.go(); })); });
+    markPicked(root);
+  })();
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var n = $('name').value.replace(/\s+/g, ' ').trim().slice(0, 20);
     if (!n) { $('name').focus(); return; }
     var switching = me.name && (rest ? nameId(n) !== nameId(me.name) : n.toLowerCase() !== me.name.toLowerCase());
     if (switching) { me.best = {}; me.st = {}; }
-    me.name = n; saveLocal(); show('menu'); tab(false);
+    me.name = n; if (!me.v && pickedOnLogin) me.v = pickedOnLogin; saveLocal(); show('menu'); tab(false);
     if (!introSeen()) howToPlay();
     if (rest) syncMe(); else pushScore();
   });
@@ -735,7 +910,7 @@
   });
 
   loadLocal();
-  if (me.name) { $('name').value = me.name; show('menu'); if (!introSeen()) howToPlay(); }
+  if (me.name) { $('name').value = me.name; show('menu'); if (!introSeen()) howToPlay(); if (!me.v) firstPick(); }
   initCloud(4);
   requestAnimationFrame(frame);
   window.__game = { startLevel: startLevel, go: go, state: function () { return { mode: mode, sim: sim && sim.state, strokes: strokes.length, me: me }; }, setStrokes: function (s) { strokes = s.map(function (x) { return C.smooth(C.anchor(L, x)); }); hud(); } };
