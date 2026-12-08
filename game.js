@@ -183,6 +183,112 @@
       .then(function () { saving = false; if (dirty) pushScore(); });
   }
 
+  /* ---------- Santa's Wishes, modals, confetti, toasts ---------- */
+  var WISHES = [
+    'Santa wishes you an inbox that empties itself by Friday.',
+    'May every meeting this December finish five minutes early.',
+    'A warm mince pie appears whenever you open a spreadsheet.',
+    'May your Wi-Fi be strong and your coffee stronger.',
+    'May every deployment go green on the very first try.',
+    'Santa grants you one full year free of accidental reply-alls.',
+    'Your out-of-office message will be the best thing you write all year.',
+    'May your passwords never expire at the worst possible moment.',
+    'Every train home this Christmas runs on time. Santa checked.',
+    'The Golden Sleigh is yours. Merry Christmas from all of us at RLB Digital!'
+  ];
+  function wishCount() { var n = 0; for (var i = 1; i <= LV.length; i++) if ((me.st['l' + i] || 0) >= 3) n++; return n; }
+  function golden() { return wishCount() >= LV.length; }
+
+  var mq = [], mOpen = false;
+  // queue a modal: build(card, close) fills the card; modals show one after another
+  function modal(build) { mq.push(build); if (!mOpen) nextModal(); }
+  function nextModal() {
+    var b = mq.shift(); if (!b) { mOpen = false; $('modal').classList.remove('on'); return; }
+    mOpen = true; var c = $('mcard'); c.textContent = ''; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
+    b(c, nextModal); $('modal').classList.add('on');
+  }
+  function mk(parent, tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; parent.appendChild(e); return e; }
+
+  var fx = $('fx'), fctx = fx.getContext('2d'), conf = [], fxRun = false;
+  function fxSize() { var l = $('layer'), d = Math.min(window.devicePixelRatio || 1, 2); fx.width = l.clientWidth * d; fx.height = l.clientHeight * d; fctx.setTransform(d, 0, 0, d, 0, 0); }
+  function confetti(n, colors) {
+    fxSize(); var w = $('layer').clientWidth;
+    colors = colors || [RED, GOLD, '#ffffff', '#1F7A4D', '#9CC7F0'];
+    for (var i = 0; i < n; i++) conf.push({ x: Math.random() * w, y: -20 - Math.random() * 260, vx: (Math.random() - 0.5) * 90, vy: 90 + Math.random() * 160,
+      r: Math.random() * 6, vr: (Math.random() - 0.5) * 10, s: 5 + Math.random() * 6, c: colors[i % colors.length], ph: Math.random() * 6 });
+    if (!fxRun) { fxRun = true; var last = performance.now(); requestAnimationFrame(function step(t) {
+      var dt = Math.min(0.05, (t - last) / 1000); last = t; var h = $('layer').clientHeight;
+      fctx.clearRect(0, 0, fx.width, fx.height);
+      conf = conf.filter(function (p) { return p.y < h + 30; });
+      conf.forEach(function (p) {
+        p.ph += dt * 4; p.x += (p.vx + Math.sin(p.ph) * 40) * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+        fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.r); fctx.scale(1, Math.abs(Math.cos(p.ph))); fctx.fillStyle = p.c; fctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); fctx.restore();
+      });
+      if (conf.length) requestAnimationFrame(step); else { fxRun = false; fctx.clearRect(0, 0, fx.width, fx.height); }
+    }); }
+  }
+  var toastT = 0;
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 3800); }
+
+  function howToPlay() {
+    modal(function (c, close) {
+      mk(c, 'h2', 'xmas', 'How to play');
+      var ul = mk(c, 'ul', 'how');
+      [['', '✏️', 'Draw a road in snow from the van to the tree. Snow is limited, so watch the bar at the top.'],
+       ['', '▶', 'Hit GO and watch the van drive. Crashed or stuck? Fix your road and go again.'],
+       ['star', '★', 'Star 1: deliver the parcel to the tree.'],
+       ['star', '★', 'Star 2: collect every 🎁 present on the way.'],
+       ['star', '★', 'Star 3: use less snow than the gold mark on the snow bar.'],
+       ['prize', '🎁', 'Get all 3 stars on a delivery to unwrap one of Santa’s Wishes. Collect all 10 for the Golden Sleigh.'],
+       ['prize', '🏆', 'Your best score on each delivery counts. Reach the top 3 to take your place on the podium.']
+      ].forEach(function (x) { var li = mk(ul, 'li', x[0]); mk(li, 'b', 'i', x[1]); mk(li, 'span', '', x[2]); });
+      mk(c, 'p', '', 'Tip: the chips at the top of each level light up as you earn each star.');
+      var b = mk(c, 'button', 'primary go', 'Let’s deliver! 🎅'); b.onclick = function () { try { localStorage.setItem(KEY + '-intro', '1'); } catch (e) {} close(); };
+    });
+  }
+  function introSeen() { try { return localStorage.getItem(KEY + '-intro') === '1'; } catch (e) { return true; } }
+
+  function wishAlbum() {
+    modal(function (c, close) {
+      mk(c, 'h2', 'xmas', 'Santa’s Wishes');
+      mk(c, 'p', '', wishCount() + ' of 10 unwrapped. Every ★★★ delivery unwraps one.' + (golden() ? ' The Golden Sleigh is yours!' : ' Unwrap all 10 for the Golden Sleigh.'));
+      var gd = mk(c, 'div', 'wishgrid');
+      LV.forEach(function (L2, i) {
+        var got = (me.st['l' + (i + 1)] || 0) >= 3, d = mk(gd, 'div', got ? 'got' : 'locked');
+        mk(d, 'b', '', 'Delivery ' + (i + 1) + ' · ' + L2.name);
+        mk(d, 'span', '', got ? WISHES[i] : '🎁 Get ★★★ here to unwrap');
+      });
+      var b = mk(c, 'button', 'primary go', 'Close'); b.onclick = close;
+    });
+  }
+  function revealWish(i) {
+    modal(function (c, close) {
+      mk(c, 'h2', 'xmas', 'A wish from Santa!');
+      mk(c, 'p', '', 'Three stars on “' + LV[i].name + '”. You unwrapped a wish:');
+      var box = mk(c, 'div', 'box', '🎁'), card = mk(c, 'div', 'wishcard', WISHES[i]);
+      var n = wishCount(), done = n >= LV.length;
+      var note = mk(c, 'p', '', done ? '🏆 All 10 wishes collected. Your van is now the Golden Sleigh!' : n + ' of 10 wishes collected. ' + (LV.length - n) + ' to go for the Golden Sleigh.');
+      note.style.display = 'none';
+      var b = mk(c, 'button', 'primary go', 'Unwrap it!');
+      function open() {
+        if (box.classList.contains('open')) return close();
+        box.classList.add('open'); box.textContent = done ? '🛷' : '✨'; card.classList.add('on'); note.style.display = '';
+        SFX.wish(); confetti(done ? 160 : 70, done ? [GOLD, '#fff3c4', '#e0b24a', RED] : null);
+        b.textContent = done ? 'Ride the Golden Sleigh 🎅' : 'Lovely, thanks Santa!';
+      }
+      b.onclick = open; box.onclick = open;
+    });
+  }
+  function podium(rank) {
+    modal(function (c, close) {
+      mk(c, 'div', 'medal', ['🥇', '🥈', '🥉'][rank - 1]);
+      mk(c, 'h2', 'xmas', rank === 1 ? 'Top of the leaderboard!' : 'You’re on the podium!');
+      mk(c, 'p', '', rank === 1 ? 'You’re #1 at RLB Digital. Everyone can see it, so defend that spot!' : 'You’re #' + rank + ' on the team leaderboard. ' + (rank === 2 ? 'One more push for the crown.' : 'The top two are within reach.'));
+      var b = mk(c, 'button', 'primary go', rank === 1 ? 'Ho ho ho! 👑' : 'Bring it on!'); b.onclick = close;
+      SFX.podium(); confetti(rank === 1 ? 200 : 120, [GOLD, '#fff3c4', '#e0b24a', '#ffffff']);
+    });
+  }
+
   /* ---------- screens ---------- */
   function show(id) { ['login', 'menu', 'play'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); if (id === 'menu') renderMenu(); resize(); }
   function stars(n) { var s = ''; for (var i = 0; i < 3; i++) s += i < n ? '★' : '<i>★</i>'; return s; }
@@ -193,6 +299,9 @@
     $('title').textContent = titleFor(t.stars);
     $('total').textContent = t.total.toLocaleString();
     $('starsTot').textContent = '★ ' + t.stars + '/30';
+    var wc = wishCount();
+    $('wishcount').textContent = wc + '/10';
+    $('wishsub').textContent = golden() ? 'All 10 unwrapped. The Golden Sleigh is yours!' : wc ? (10 - wc) + ' left to unwrap. Tap to read yours.' : 'Get ★★★ on a delivery to unwrap a wish';
     var box = $('levels'); box.textContent = '';
     var nextIdx = -1; for (var i = 0; i < LV.length; i++) if (unlocked(i) && !(me.best['l' + (i + 1)] > 0)) { nextIdx = i; break; }
     LV.forEach(function (L, i) {
@@ -207,8 +316,7 @@
     });
     renderBoard();
   }
-  function renderBoard() {
-    var tb = $('rows'); if (!tb) return; tb.textContent = '';
+  function boardList() {
     var t = totals(me), list;
     if (boardState === 'live' && rows) {
       // one row per player name (older saves can leave a duplicate under a random id)
@@ -219,8 +327,28 @@
       if (me.name && (t.done || uid)) list.push({ id: uid || 'me', name: me.name, total: t.total, stars: t.stars, me: true });
     } else list = me.name ? [{ id: 'me', name: me.name, total: t.total, stars: t.stars, me: true }] : [];
     list.sort(function (a, b) { return b.total - a.total || b.stars - a.stars; });
+    return list;
+  }
+  // my position on the live board (null when there is no shared board or nobody else on it)
+  function myRank(list) {
+    if (boardState !== 'live' || !rows) return null;
+    list = list || boardList(); if (list.length < 2) return null;
+    for (var i = 0; i < list.length; i++) if (list[i].me) return i + 1;
+    return null;
+  }
+  var lastRank = null, lastAbove = [], quietRank = false;
+  function renderBoard() {
+    var tb = $('rows'); if (!tb) return; tb.textContent = '';
+    var list = boardList();
+    // someone else's score pushed me down: tell me who
+    var rk = myRank(list), aboveNow = rk ? list.slice(0, rk - 1).map(function (r) { return r.name; }) : [];
+    if (rk && lastRank && rk > lastRank && !quietRank && totals(me).total > 0) {
+      var newcomers = aboveNow.filter(function (n) { return lastAbove.indexOf(n) < 0; });
+      toast('😱 ' + (newcomers.length ? newcomers.join(' & ') : 'Someone') + ' just overtook you. You’re #' + rk + ' now!');
+    }
+    if (rk) { lastRank = rk; lastAbove = aboveNow; }
     list.slice(0, 100).forEach(function (r, i) {
-      var tr = document.createElement('tr'); if (r.me) tr.className = 'me';
+      var tr = document.createElement('tr'); tr.className = (r.me ? 'me ' : '') + (i < 3 && r.total > 0 ? 'p' + (i + 1) : '');
       var medal = ['🥇', '🥈', '🥉'][i] || String(i + 1);
       [medal, null, '★ ' + r.stars, r.total.toLocaleString()].forEach(function (v, c) {
         var td = document.createElement('td');
@@ -254,14 +382,15 @@
       });
     } catch (e) {}
   }
-  var SFX = { gift: function () { beep([1319, 1760], 0.07); }, boing: function () { beep([220, 440, 660], 0.05, 'sine', 0.16); }, go: function () { beep([392, 523], 0.07); },
+  var SFX = { star: function (i) { beep([880 + i * 220, 1320 + i * 220], 0.06, 'triangle', 0.1); }, wish: function () { beep([1568, 1319, 1568, 2093, 2637], 0.07, 'sine', 0.1); },
+    podium: function () { beep([523, 659, 784, 1047, 784, 1047], 0.12, 'triangle', 0.13); }, gift: function () { beep([1319, 1760], 0.07); }, boing: function () { beep([220, 440, 660], 0.05, 'sine', 0.16); }, go: function () { beep([392, 523], 0.07); },
     win: function () { beep([659, 659, 659, 0, 659, 659, 659, 0, 659, 784, 523, 587, 659], 0.11); }, fail: function () { beep([196, 147], 0.14, 'sawtooth', 0.07); } };
 
   /* ---------- game ---------- */
   var cv = $('cv'), ctx = cv.getContext('2d'), scale = 1;
   var li = 0, L = LV[0], strokes = [], cur = null, mode = 'draw', sim = null, acc = 0, last = 0, wheelSpin = 0, shake = 0, blocked = 0, clock = 0;
   var flakes = []; for (var f = 0; f < 70; f++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 0.6 + Math.random() * 1.8, s: 12 + Math.random() * 30, p: Math.random() * 6 });
-  var sparks = [];
+  var sparks = [], floats = [];
 
   var rotated = false;
   function vpW() { return document.documentElement.clientWidth || window.innerWidth; }
@@ -278,11 +407,13 @@
       var vw = vpW(), vh = vpH(), w = rotated ? vh : vw, h = rotated ? vw : vh;
       play.style.width = w + 'px'; play.style.height = h + 'px';
       play.style.transform = rotated ? 'translateX(' + vw + 'px) rotate(90deg)' : '';
+      var ly = $('layer'); ly.style.width = w + 'px'; ly.style.height = h + 'px'; ly.style.transform = play.style.transform;
       var cw = cell.clientWidth, ch = cell.clientHeight, sw = Math.min(cw, ch * W / H);
       stage.style.width = Math.floor(sw) + 'px'; stage.style.height = Math.floor(sw * H / W) + 'px';
     } else {
       play.style.width = play.style.height = play.style.transform = '';
       stage.style.width = stage.style.height = '';
+      var ly2 = $('layer'); ly2.style.width = ly2.style.height = ly2.style.transform = '';
     }
   }
   function resize() {
@@ -307,12 +438,17 @@
     var used = inkUsed();
     $('ink').style.width = Math.max(0, 100 * (1 - used / L.ink)) + '%';
     $('par').style.left = (100 * (1 - L.par / L.ink)) + '%';
-    var n = (L.gifts || []).length; $('gcount').textContent = '🎁 ' + (sim ? sim.got : 0) + '/' + n;
+    var n = (L.gifts || []).length, got = sim ? sim.got : 0;
+    $('gcount').textContent = '🎁 ' + got + '/' + n;
+    $('gcount').className = got >= n ? 'ok' : '';
+    $('gDel').className = sim && sim.state === 'win' ? 'ok' : '';
+    var under = C.strokesLength(strokes) + (cur ? C.strokesLength([cur]) : 0) <= L.par;
+    $('gInk').className = strokes.length || cur ? (under ? 'ok' : 'bad') : '';
     $('undo').disabled = mode !== 'draw' || !strokes.length; $('clear').disabled = mode !== 'draw' || !strokes.length;
     $('go').textContent = mode === 'draw' ? 'GO ▶' : 'Stop ■';
   }
   function startLevel(i) {
-    li = i; L = LV[i]; strokes = []; cur = null; mode = 'draw'; sim = null; sparks = [];
+    li = i; L = LV[i]; strokes = []; cur = null; mode = 'draw'; sim = null; sparks = []; floats = [];
     $('lname').textContent = (i + 1) + '. ' + L.name; $('tip').textContent = L.tip; $('tip').style.opacity = 1;
     $('over').classList.remove('on'); show('play'); hud();
   }
@@ -334,20 +470,40 @@
     function btn(wrap, txt, cls, fn) { var b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = fn; wrap.appendChild(b); }
     if (sim.state === 'win') {
       var used = C.strokesLength(strokes), sc = C.score(L, used, sim.got, sim.t), k = 'l' + (li + 1), prev = me.best[k] || 0;
-      var isBest = sc.total > prev;
+      var isBest = sc.total > prev, rankBefore = myRank(), newWish = sc.stars >= 3 && (me.st[k] || 0) < 3;
       if (isBest) me.best[k] = sc.total;
       if (sc.stars > (me.st[k] || 0)) me.st[k] = sc.stars;
-      saveLocal(); pushScore();
+      saveLocal(); quietRank = true; pushScore(); setTimeout(function () { quietRank = false; }, 5000);
+      var rankAfter = myRank(), list2 = rankAfter ? boardList() : null;
+      if (rankAfter) lastRank = rankAfter;
+      floats.push({ x: L.goal.x, y: L.goal.y - 78, t: sc.stars === 3 ? 'Ho ho ho!' : pick(['Ho ho!', 'Delivered!', 'Jingle!']), life: 1.8 });
+      setTimeout(function () { confetti(sc.stars === 3 ? 140 : sc.stars === 2 ? 70 : 35); }, 250);
+      [0, 1, 2].forEach(function (s) { if (s < sc.stars) setTimeout(SFX.star.bind(null, s), 380 + s * 350); });
+      // after the result card: unwrap a wish, then celebrate a podium place or a climb
+      setTimeout(function () {
+        if (newWish) revealWish(li);
+        if (rankAfter && rankAfter <= 3 && (rankBefore == null || rankAfter < rankBefore)) podium(rankAfter);
+        else if (rankAfter && rankBefore && rankAfter < rankBefore) {
+          var passed = list2[rankAfter]; toast('⬆ Up to #' + rankAfter + (passed ? '. You overtook ' + passed.name + '!' : '!'));
+        }
+      }, 1900);
       for (var i = 0; i < 40; i++) sparks.push({ x: L.goal.x, y: L.goal.y - 40, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 320, c: [RED, GOLD, '#fff', '#1F7A4D'][i % 4], life: 1.4 });
       SFX.win();
-      el('h2', 'xmas', li === LV.length - 1 ? 'Christmas is saved!' : pick(['Delivered!', 'Ho ho whoa!', 'Special delivery!', 'Signed for!']));
-      el('div', 'stars').innerHTML = stars(sc.stars);
+      el('h2', 'xmas', li === LV.length - 1 && sc.stars === 3 ? 'Christmas is saved!' : sc.stars === 3 ? pick(['Perfect delivery!', 'Santa is impressed!', 'Sleigh-tastic!']) : sc.stars === 2 ? pick(['Delivered!', 'Special delivery!', 'Signed for!']) : pick(['Made it!', 'Delivered… just!', 'Phew, delivered!']));
+      el('div', 'stars').innerHTML = [0, 1, 2].map(function (s) { return s < sc.stars ? '<b>★</b>' : '<b><i>★</i></b>'; }).join('');
+      if (sc.stars === 3) { var stp = document.createElement('span'); stp.className = 'stamp'; stp.textContent = 'PERFECT'; p.querySelector('.stars').appendChild(stp); }
       var r = el('div', 'rows');
       [['Delivery', sc.base], ['Presents ×' + sim.got, sc.gifts], ['Snow saved', sc.ink], ['Speed', sc.time]].concat(sc.perfect ? [['Perfect run', sc.perfect]] : []).forEach(function (x) {
         var d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = x[0]; b.textContent = '+' + x[1]; d.appendChild(a); d.appendChild(b); r.appendChild(d);
       });
-      var tot = document.createElement('div'); tot.className = 'tot'; var a2 = document.createElement('span'), b2 = document.createElement('span'); a2.textContent = isBest ? (prev ? 'New best!' : 'Score') : 'Score (best ' + prev + ')'; b2.textContent = sc.total; tot.appendChild(a2); tot.appendChild(b2); r.appendChild(tot);
-      if (sc.stars < 3) el('p', '', sim.got < (L.gifts || []).length ? 'You left a present behind…' : 'Use less snow (gold mark) for the third star.');
+      var tot = document.createElement('div'); tot.className = 'tot'; var a2 = document.createElement('span'), b2 = document.createElement('span'); a2.textContent = isBest ? (prev ? 'New best!' : 'Score') : 'Score (best ' + prev + ')'; b2.textContent = '0'; tot.appendChild(a2); tot.appendChild(b2); r.appendChild(tot);
+      (function countUp(t0) { requestAnimationFrame(function f(t) { var q = Math.min(1, (t - t0) / 900); b2.textContent = Math.round(sc.total * (1 - Math.pow(1 - q, 3))); if (q < 1) requestAnimationFrame(f); }); })(performance.now());
+      if (sc.stars < 3) {
+        var miss = [];
+        if (sim.got < (L.gifts || []).length) miss.push('collect every 🎁 present');
+        if (used > L.par) miss.push('use less snow (stay left of the gold mark)');
+        el('p', '', 'For ★★★ and a Santa’s Wish: ' + miss.join(' and ') + '.');
+      } else if (newWish) el('p', '', '🎁 Three stars! You’ve unwrapped a Santa’s Wish…');
       else if (li === LV.length - 1) el('p', '', 'Merry Christmas from RLB Digital, ' + me.name + '!');
       var w = el('div', 'btns');
       btn(w, 'Levels', '', function () { $('over').classList.remove('on'); show('menu'); });
@@ -483,8 +639,10 @@
     var a = parts[0], b = parts[1], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
     var up = ((parts[2].x - cx) * -Math.sin(ang) + (parts[2].y - cy) * Math.cos(ang)) < 0 ? 1 : -1;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(1, up);
-    ctx.fillStyle = RED; rr(-23, -24, 46, 22, 6); ctx.fill();
-    ctx.fillStyle = '#a00a22'; ctx.fillRect(-23, -6, 46, 4);
+    var gold = golden();
+    if (gold) { ctx.shadowColor = GOLD; ctx.shadowBlur = 14; }
+    ctx.fillStyle = gold ? '#E8B83A' : RED; rr(-23, -24, 46, 22, 6); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = gold ? '#b8891c' : '#a00a22'; ctx.fillRect(-23, -6, 46, 4);
     ctx.fillStyle = '#cfe8ff'; rr(6, -20, 13, 9, 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'left'; ctx.fillText('RLB', -19, -9);
     ctx.fillStyle = GOLD; ctx.fillRect(-17, -33, 13, 9); ctx.fillStyle = '#1F7A4D'; ctx.fillRect(-12, -33, 3, 9); ctx.fillRect(-17, -30, 13, 2.5);
@@ -520,6 +678,11 @@
       var s = sparks[i]; s.life -= dt; if (s.life <= 0) { sparks.splice(i, 1); continue; }
       s.vy += 500 * dt; s.x += s.vx * dt; s.y += s.vy * dt; ctx.globalAlpha = Math.min(1, s.life); ctx.fillStyle = s.c; ctx.fillRect(s.x, s.y, 4, 4);
     }
+    for (var j = floats.length - 1; j >= 0; j--) {
+      var fl = floats[j]; fl.life -= dt; if (fl.life <= 0) { floats.splice(j, 1); continue; }
+      fl.y -= 22 * dt; ctx.globalAlpha = Math.min(1, fl.life * 1.5); ctx.font = '700 26px "Mountains of Christmas", Georgia, serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 5; ctx.strokeStyle = NAVY; ctx.strokeText(fl.t, fl.x, fl.y); ctx.fillStyle = GOLD; ctx.fillText(fl.t, fl.x, fl.y);
+    }
     ctx.globalAlpha = 1;
     if (!L.engine) { ctx.fillStyle = 'rgba(156,199,240,.95)'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'left'; ctx.fillText('❄ ENGINE FROZEN', 12, H - 12); }
     if (blocked > 0) { blocked -= dt; ctx.strokeStyle = 'rgba(205,14,44,' + Math.min(1, blocked * 3) + ')'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, W - 6, H - 6); }
@@ -529,6 +692,8 @@
   function tab(board) { $('board').hidden = !board; $('levels').hidden = board; $('tabB').classList.toggle('on', board); $('tabL').classList.toggle('on', !board); }
   $('tabL').onclick = function () { tab(false); }; $('tabB').onclick = function () { tab(true); renderBoard(); };
   $('back').onclick = function () { show('menu'); };
+  $('help').onclick = howToPlay;
+  $('wishbar').onclick = wishAlbum;
   $('go').onclick = go;
   $('undo').onclick = function () { if (mode === 'draw') { strokes.pop(); hud(); } };
   $('clear').onclick = function () { if (mode === 'draw') { strokes = []; hud(); } };
@@ -542,6 +707,7 @@
     var switching = me.name && (rest ? nameId(n) !== nameId(me.name) : n.toLowerCase() !== me.name.toLowerCase());
     if (switching) { me.best = {}; me.st = {}; }
     me.name = n; saveLocal(); show('menu'); tab(false);
+    if (!introSeen()) howToPlay();
     if (rest) syncMe(); else pushScore();
   });
   document.addEventListener('keydown', function (e) {
@@ -552,7 +718,7 @@
   });
 
   loadLocal();
-  if (me.name) { $('name').value = me.name; show('menu'); }
+  if (me.name) { $('name').value = me.name; show('menu'); if (!introSeen()) howToPlay(); }
   initCloud(4);
   requestAnimationFrame(frame);
   window.__game = { startLevel: startLevel, go: go, state: function () { return { mode: mode, sim: sim && sim.state, strokes: strokes.length, me: me }; }, setStrokes: function (s) { strokes = s.map(function (x) { return C.smooth(C.anchor(L, x)); }); hud(); } };

@@ -108,6 +108,58 @@ body.mplay .ctrl #go{flex:1.6;font-size:18px}
 body.mplay .panel{padding:10px 14px}
 body.mplay .panel h2{font-size:22px}
 body.mplay .panel .stars{font-size:26px}
+
+/* ---------- goals, rewards, celebrations ---------- */
+header #help{padding:6px 11px;font-size:14px;font-weight:800}
+.wishbar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-bottom:12px;padding:10px 14px;border-radius:14px;background:linear-gradient(100deg,rgba(205,14,44,.55),rgba(242,193,78,.25));border:1px solid rgba(242,193,78,.45)}
+.wishbar .gift{font-size:28px;animation:wiggle 2.6s infinite}
+.wishbar b{display:block;font-size:15px}.wishbar small{opacity:.85;font-size:12px;font-weight:500}
+.wishbar span:nth-child(2){flex:1}
+.wishbar .wcount{font-weight:800;font-size:18px;color:var(--gold)}
+.goals{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.goals span{font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.75);white-space:nowrap;transition:all .25s}
+.goals span.ok{background:var(--gold);color:#3a2a00;box-shadow:0 0 0 2px rgba(242,193,78,.35)}
+.goals span.bad{background:rgba(205,14,44,.35);color:#fff;text-decoration:line-through}
+body.mplay .goals span{font-size:11px;padding:3px 7px}
+.panel .stars{margin:8px 0 4px}
+.panel .stars b{display:inline-block;font-weight:400;animation:starpop .5s cubic-bezier(.2,1.8,.5,1) backwards}
+.panel .stars b:nth-child(2){animation-delay:.35s}.panel .stars b:nth-child(3){animation-delay:.7s}
+.panel{position:relative}
+.stamp{display:inline-block;vertical-align:middle;margin-left:10px;position:relative;top:-2px;transform:rotate(-7deg);border:3px solid var(--red);color:var(--red);font-weight:900;font-size:13px;letter-spacing:2px;padding:1px 7px;border-radius:6px;line-height:1.3;animation:stamp .45s 1.05s cubic-bezier(.3,1.6,.6,1) backwards;background:#fff}
+tr.p1 td{background:linear-gradient(90deg,rgba(242,193,78,.28),transparent)}
+tr.p2 td{background:linear-gradient(90deg,rgba(220,228,240,.2),transparent)}
+tr.p3 td{background:linear-gradient(90deg,rgba(205,127,50,.25),transparent)}
+#layer{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:40;pointer-events:none;transform-origin:0 0}
+#fx{position:absolute;inset:0;width:100%;height:100%}
+#modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,12,45,.78);padding:12px;pointer-events:auto}
+#modal.on{display:flex}
+.mcard{background:#fff;color:var(--navy);border-radius:18px;padding:18px 20px;width:min(420px,96%);max-height:100%;overflow:auto;text-align:center;animation:rise .35s cubic-bezier(.2,1.4,.5,1)}
+.mcard h2{margin:2px 0 6px;color:var(--red);font-size:30px}
+.mcard p{margin:6px 0;font-size:14px;line-height:1.45}
+.mcard .go{margin-top:12px;width:100%;font-size:17px;padding:12px}
+.how{list-style:none;padding:0;margin:10px 0;text-align:left}
+.how li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #e7ecf5;font-size:14px;line-height:1.35}
+.how li b.i{flex:0 0 30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px}
+.how li.star b.i{background:var(--gold);color:#3a2a00}
+.how li.prize b.i{background:var(--red)}
+.box{font-size:76px;line-height:1;margin:6px 0;display:inline-block;animation:shake .5s 3}
+.box.open{animation:none;transform:scale(1.15)}
+.wishcard{display:none;margin:8px auto 2px;padding:14px;border-radius:14px;background:repeating-linear-gradient(135deg,#fff 0 12px,#fdf1f3 12px 24px);border:2px dashed var(--red);font-family:"Mountains of Christmas",Georgia,serif;font-size:24px;line-height:1.25;color:var(--navy);animation:rise .4s cubic-bezier(.2,1.4,.5,1)}
+.wishcard.on{display:block}
+.wishgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0;text-align:left}
+.wishgrid div{border-radius:12px;padding:10px;font-size:13px;line-height:1.35;background:#f2f5fa;min-height:64px}
+.wishgrid div.got{background:#fff6e0;border:1px solid var(--gold)}
+.wishgrid div b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.6px;opacity:.65;margin-bottom:3px}
+.wishgrid div.locked{color:#7b879c}
+.medal{font-size:84px;line-height:1;animation:bounce 1s infinite}
+#toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:#fff;color:var(--navy);font-weight:700;font-size:14px;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.35);transition:all .35s;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+#toast.on{transform:translate(-50%,0);opacity:1}
+@keyframes starpop{0%{transform:scale(0) rotate(-90deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes stamp{0%{transform:rotate(-7deg) scale(3);opacity:0}100%{transform:rotate(-7deg) scale(1);opacity:1}}
+@keyframes rise{0%{transform:translateY(24px) scale(.92);opacity:0}100%{transform:none;opacity:1}}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+@keyframes wiggle{0%,80%,100%{transform:rotate(0)}85%{transform:rotate(-14deg)}90%{transform:rotate(12deg)}95%{transform:rotate(-6deg)}}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
 @media (max-width:520px){.hud h2{font-size:20px}.ctrl button{font-size:14px}}
 </style>
 </head>
@@ -116,6 +168,7 @@ body.mplay .panel .stars{font-size:26px}
   <div class="brand"><img id="logo" src="data:image/png;base64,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" alt="RLB Digital"><span class="sep"></span><small>Christmas Challenge</small></div>
   <span class="sp"></span>
   <span class="who" id="who"></span>
+  <button id="help" aria-label="How to play">?</button>
   <button id="mute" aria-label="Sound">♪ On</button>
 </header>
 <main>
@@ -139,6 +192,7 @@ body.mplay .panel .stars{font-size:26px}
       <div><span class="t">Your rank</span><br><span class="big xmas" id="title">Trainee Elf</span></div>
       <div style="text-align:right"><span class="t">Score</span><br><span class="big" id="total">0</span> <span id="starsTot" style="color:var(--gold);font-weight:700"></span></div>
     </div>
+    <button class="wishbar" id="wishbar"><span class="gift">🎁</span><span><b>Santa’s Wishes</b><small id="wishsub">Get ★★★ on a delivery to unwrap a wish</small></span><span class="wcount" id="wishcount">0/10</span></button>
     <div class="tabs"><button id="tabL" class="on">Deliveries</button><button id="tabB">Leaderboard</button></div>
     <div id="levels" class="grid"></div>
     <div id="board" hidden>
@@ -148,7 +202,7 @@ body.mplay .panel .stars{font-size:26px}
   </section>
 
   <section id="play" class="screen">
-    <div class="hud"><button id="back">‹ Levels</button><h2 id="lname"></h2><span class="g" id="gcount"></span></div>
+    <div class="hud"><button id="back">‹ Levels</button><h2 id="lname"></h2><span class="goals" id="goals"><span id="gDel" title="Deliver the parcel to the tree">★ Deliver</span><span id="gcount" title="Collect every present">🎁 0/1</span><span id="gInk" title="Stay left of the gold mark on the snow bar">❄ Snow</span></span></div>
     <div class="inkwrap" title="Snow left"><div class="ink" id="ink"></div><div class="par" id="par"></div></div>
     <div id="stagecell"><div class="stage">
       <canvas id="cv"></canvas>
@@ -158,11 +212,12 @@ body.mplay .panel .stars{font-size:26px}
     <div class="ctrl">
       <button id="undo">Undo</button><button id="clear">Clear</button><button id="go" class="primary">GO ▶</button>
     </div>
-    <p class="note">Stars: finish the delivery · collect every present · stay under the gold mark on the snow bar. Keys: Space = go, Z = undo, R = retry.</p>
+    <p class="note">★★★ = deliver it · collect every present · use less snow than the gold mark. Three stars unwrap one of Santa’s Wishes. Keys: Space = go, Z = undo, R = retry.</p>
   </section>
 </main>
-<script src="config.js?v=20261203c"></script>
-<script src="core.js?v=20261203c"></script>
-<script src="game.js?v=20261203c"></script>
+<div id="layer"><canvas id="fx"></canvas><div id="modal"><div class="mcard" id="mcard"></div></div><div id="toast"></div></div>
+<script src="config.js?v=20261207a"></script>
+<script src="core.js?v=20261207a"></script>
+<script src="game.js?v=20261207a"></script>
 </body>
 </html>
