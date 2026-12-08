@@ -200,6 +200,14 @@ body.inlobby{overflow:hidden}
 .joyk{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.3);pointer-events:none}
 @media (pointer:coarse){.joy{display:block}}
 .lbtns{position:absolute;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;gap:10px}
+.emoterow{position:absolute;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));display:none;gap:6px;background:rgba(255,255,255,.95);padding:6px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.emoterow.on{display:flex}
+.emoterow button{width:44px;height:44px;padding:0;font-size:24px;border-radius:50%;background:#f2f5fa}
+.lkeys{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;color:#fff;background:rgba(0,22,64,.55);padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none}
+@media (pointer:coarse){.lkeys{display:none}}
+.lpill{white-space:nowrap}
+@media (max-width:520px){.ltop{gap:6px;padding-left:8px;padding-right:8px}.lpill{font-size:12px;padding:6px 9px}.ltop .wide{display:none}.ltop button{padding:8px 11px}}
+.ltop .lround{background:rgba(255,255,255,.92);color:var(--navy);padding:8px 11px;font-size:16px}
 .lbtns button{width:58px;height:58px;border-radius:50%;font-size:26px;padding:0;background:rgba(255,255,255,.95);box-shadow:0 4px 12px rgba(0,0,0,.25)}
 .chatbar{position:absolute;left:0;right:0;bottom:0;margin:0}
 .chatwrap{display:none;gap:8px;padding:10px;background:rgba(0,22,64,.9)}
@@ -268,21 +276,25 @@ body.inlobby{overflow:hidden}
     <canvas id="lcv"></canvas>
     <div class="ltop">
       <span class="lpill" id="lobbyCount">🎄 1 in the market</span>
+      <span class="lpill" id="bbPill" title="Golden baubles found">✨ 0</span>
       <span class="lstatus" id="lobbyStatus"></span>
       <span class="sp"></span>
+      <button id="musicBtn" class="lround" aria-label="Music">🔇</button>
       <button id="lobbySettings" aria-label="Settings">⚙</button>
-      <button id="playBtn" class="primary">🎮 Play Sleigh Run</button>
+      <button id="playBtn" class="primary">🎮 Play<span class="wide"> Sleigh Run</span></button>
     </div>
     <div class="llog" id="lobbyLog"></div>
     <button class="doorhint" id="doorHint">🎮 Enter the Depot to play · tap here or press Enter</button>
     <div class="joy" id="joy"><div class="joyk" id="joyk"></div></div>
-    <div class="lbtns"><button id="honkBtn" aria-label="Honk">📯</button><button id="chatBtn" aria-label="Chat">💬</button></div>
+    <div class="emoterow" id="emoteRow"></div>
+    <div class="lbtns"><button id="emoteBtn" aria-label="Emotes">😀</button><button id="ballBtn" aria-label="Throw a snowball">❄️</button><button id="chatBtn" aria-label="Chat">💬</button></div>
+    <div class="lkeys">Arrows/WASD drive · Space ❄ snowball · 1–6 emotes · Enter chat · M music</div>
     <form class="chatbar" id="chatform"><div id="chatbar" class="chatwrap"><input id="chatin" maxlength="80" placeholder="Say something festive…" autocomplete="off"><button class="primary" type="submit">Send</button></div></form>
   </section>
 </main>
 <div id="layer"><canvas id="fx"></canvas><div id="modal"><div class="mcard" id="mcard"></div></div><div id="toast"></div></div>
-<script src="config.js?v=20261208c"></script>
-<script src="core.js?v=20261208c"></script>
-<script src="game.js?v=20261208c"></script>
+<script src="config.js?v=20261208d"></script>
+<script src="core.js?v=20261208d"></script>
+<script src="game.js?v=20261208d"></script>
 </body>
 </html>
