@@ -267,7 +267,7 @@
       mk(c, 'p', '', 'Three stars on “' + LV[i].name + '”. You unwrapped a wish:');
       var box = mk(c, 'div', 'box', '🎁'), card = mk(c, 'div', 'wishcard', WISHES[i]);
       var n = wishCount(), done = n >= LV.length;
-      var note = mk(c, 'p', '', done ? '🏆 All 10 wishes collected. Your van is now the Golden Sleigh!' : n + ' of 10 wishes collected. ' + (LV.length - n) + ' to go for the Golden Sleigh.');
+      var note = mk(c, 'p', '', done ? '🏆 All 10 wishes collected. Your van now has Golden Sleigh trim!' : n + ' of 10 wishes collected. ' + (LV.length - n) + ' to go for the Golden Sleigh.');
       note.style.display = 'none';
       var b = mk(c, 'button', 'primary go', 'Unwrap it!');
       function open() {
@@ -653,11 +653,13 @@
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(1, up);
     var gold = golden();
     if (gold) { ctx.shadowColor = GOLD; ctx.shadowBlur = 14; }
-    ctx.fillStyle = gold ? '#E8B83A' : RED; rr(-23, -24, 46, 22, 6); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.fillStyle = gold ? '#b8891c' : '#a00a22'; ctx.fillRect(-23, -6, 46, 4);
+    // always the red RLB van; the Golden Sleigh reward adds a gold glow and gold trim
+    ctx.fillStyle = RED; rr(-23, -24, 46, 22, 6); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = gold ? GOLD : '#a00a22'; ctx.fillRect(-23, -6, 46, 4);
+    if (gold) { ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; rr(-23, -24, 46, 22, 6); ctx.stroke(); }
     ctx.fillStyle = '#cfe8ff'; rr(9, -20, 10, 9, 2); ctx.fill();
     // RLB Digital logo on the side panel (navy on the Golden Sleigh so it still stands out)
-    var lg = vanLogo(gold);
+    var lg = vanLogo(false);
     if (lg) ctx.drawImage(lg, -21, -19.8, 28.5, 13.3);
     else { ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'left'; ctx.fillText('RLB', -19, -9); }
     ctx.fillStyle = GOLD; ctx.fillRect(-17, -33, 13, 9); ctx.fillStyle = '#1F7A4D'; ctx.fillRect(-12, -33, 3, 9); ctx.fillRect(-17, -30, 13, 2.5);
